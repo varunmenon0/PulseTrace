@@ -67,6 +67,8 @@ def main(argv=None):
     live.add_argument('--no-preview', action='store_true', help='Console only; stop with Ctrl+C')
     live.add_argument('--background-roi',nargs=4,type=float,metavar=('X','Y','WIDTH','HEIGHT'),
                       help='Record an independent background rectangle (image fractions); no live screening')
+    live.add_argument('--tracking-diagnostics',action='store_true',
+                      help='Record optional image-motion versus landmark diagnostics; no changes to pulse rules')
     for cmd, folder in ((replay, 'replay'), (live, 'webcam')):
         cmd.add_argument('--sampling', choices=['landmarks', 'fractional'], default='fractional')
         cmd.add_argument('--method', choices=['pos', 'green'], default='pos')
@@ -125,7 +127,8 @@ def main(argv=None):
                                          synthetic=synthetic, **options)
                 else:
                     summary = run_webcam(tracker, args.output, device=args.camera, seconds=args.seconds,
-                                         preview=not args.no_preview,background_roi=args.background_roi, **options)
+                                         preview=not args.no_preview,background_roi=args.background_roi,
+                                         tracking_diagnostics=args.tracking_diagnostics, **options)
             print(json.dumps(summary, indent=2))
             return 0 if summary['estimated_windows'] else 2
         if args.command == "segments":

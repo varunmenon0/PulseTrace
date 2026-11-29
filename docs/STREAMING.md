@@ -328,6 +328,10 @@ sampling policy, or a preferred estimator after inspecting this recording.
 
 ## What remains before a public live application
 
+Optional [tracking observations](TRACKING_OBSERVATIONS.md) compare image texture
+movement with landmark motion during new camera sessions. Enable with
+`--tracking-diagnostics`; observations are numeric and do not change pulse rules.
+
 Optional [background-light recording and offline audit](LIGHTING_REFERENCE.md#record-a-paired-background-with-the-webcam)
 is available with `--background-roi X Y WIDTH HEIGHT`. It records a visible fixed
 rectangle's RGB averages beside the face samples, with explicit unavailable

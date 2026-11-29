@@ -1,5 +1,5 @@
 """Recorded streaming replay, optional batch audit, and local webcam runner."""
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 import json
 from pathlib import Path
 import queue
@@ -252,14 +252,15 @@ def preview_frame(bgr, points, state, now, background=None):
 
 
 def webcam(tracker, output, *, device=0, sampling='fractional', method='pos', consensus='patch',
-           window_policy='continuous', seconds=None, preview=True, agreement_policy='flag', background_roi=None):
+           window_policy='continuous', seconds=None, preview=True, agreement_policy='flag', background_roi=None,
+           tracking_diagnostics=False):
     from .capture import CameraSession
 
     if seconds is not None and (not np.isfinite(seconds) or seconds <= 0):
         raise ValueError('seconds must be positive and finite')
     engine = PulseStream(method=method, consensus=consensus, window_policy=window_policy,
                          agreement_policy=agreement_policy)
-    sampler = FrameSampler(sampling=sampling,background_roi=background_roi)
+    sampler = FrameSampler(sampling=sampling,background_roi=background_roi,tracking_diagnostics=tracking_diagnostics)
     last_state = None
     processing = 0.
     interrupted = False
@@ -273,7 +274,18 @@ def webcam(tracker, output, *, device=0, sampling='fractional', method='pos', co
             face_exclusion='whole ROI rejected on overlap with 10%-padded landmark bounds',
             use='recording only; no live lighting screen',skin_detection=False)
     background_counts={}
-    with event_log(output, metadata) as emit, SampleWriter(Path(output)/'samples.jsonl', metadata) as archive:
+    if tracking_diagnostics:
+        from .tracking_observer import TrackingObserver
+        import hashlib
+        from . import tracking_observer
+        metadata['tracking_diagnostics']=dict(file='tracking.jsonl',configuration=TrackingObserver.configuration(),
+            source_sha256=hashlib.sha256(Path(tracking_observer.__file__).read_bytes()).hexdigest())
+    tracking_counts={}
+    with event_log(output, metadata) as emit, SampleWriter(Path(output)/'samples.jsonl', metadata) as archive, \
+            ((Path(output)/'tracking.jsonl').open('w') if tracking_diagnostics else nullcontext(None)) as tracking_log:
+        if tracking_log:
+            tracking_log.write(json.dumps(dict(type='tracking_session',**metadata['tracking_diagnostics'],frames_saved=False))+'\n')
+            tracking_log.flush()
         try:
             with CameraSession(tracker, sampler, device=device) as camera:
                 try:
@@ -287,6 +299,12 @@ def webcam(tracker, output, *, device=0, sampling='fractional', method='pos', co
                                 break
                         else:
                             archive.write(sample)
+                            if tracking_log:
+                                observation=sample.tracking_observation or dict(type='tracking_observation',time_s=sample.time,
+                                    previous_time_s=None,status='unavailable',reason='observation_missing',regions={})
+                                tracking_log.write(json.dumps(observation,allow_nan=False)+'\n');tracking_log.flush()
+                                label=observation['reason'] or observation['status']
+                                tracking_counts[label]=tracking_counts.get(label,0)+1
                             if sample.background is not None:
                                 label=sample.background['reason'] or 'available'
                                 background_counts[label]=background_counts.get(label,0)+1
@@ -334,6 +352,10 @@ def webcam(tracker, output, *, device=0, sampling='fractional', method='pos', co
         if sampler.background_roi is not None:
             summary['background_reference']=dict(roi=list(sampler.background_roi),sample_status_counts=background_counts,
                                                   applied_to_estimates=False)
+        if tracking_diagnostics:
+            summary['tracking_diagnostics']=dict(file='tracking.jsonl',sample_status_counts=tracking_counts,
+                applied_to_estimates=False,samples_sha256=hashlib.sha256((Path(output)/'samples.jsonl').read_bytes()).hexdigest(),
+                log_sha256=hashlib.sha256((Path(output)/'tracking.jsonl').read_bytes()).hexdigest())
         emit(summary)
     (Path(output)/'stream-summary.json').write_text(json.dumps(summary, indent=2, allow_nan=False)+'\n')
     return summary
