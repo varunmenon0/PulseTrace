@@ -1,0 +1,172 @@
+{
+  "version": 1,
+  "frozen_on": "2026-12-01",
+  "upstream_commit": "b7500b848f84ad7f86e277b4612563b69f4f88f9",
+  "assets": {
+    "PURE_UBFC-rPPG_EFFICIENTPHYS.yaml": {
+      "sha256": "579105d1799307b8e11b56d68b53f401f1f32ff59c65be6fd5f1fcafc6ece370",
+      "bytes": 1653
+    },
+    "LICENSE": {
+      "sha256": "a2d16c386a18fc6c88ce0ff9d4593082f74a041c96e92ca9e2d89731955f1e1c",
+      "bytes": 8886
+    },
+    "BaseLoader.py": {
+      "sha256": "8424eca26a90d45cfdb1db592591130666d1efe46468778ecbc33f7d5ec4e5a5",
+      "bytes": 29438
+    },
+    "EfficientPhys.py": {
+      "sha256": "384b01b5c99d6d280b5ddb9e2358631f89747e40e3181b6a174e26d6e74798c9",
+      "bytes": 5134
+    },
+    "EfficientPhysTrainer.py": {
+      "sha256": "21336fa95a36524eb754710ae7837ba3fdc37e9b370c3be67456db3024e3c5e8",
+      "bytes": 11188
+    },
+    "haarcascade_frontalface_default.xml": {
+      "sha256": "0f7d4527844eb514d4a4948e822da90fbb16a34a0bbbbc6adc6498747a5aafb0",
+      "bytes": 930127
+    },
+    "PURE_EfficientPhys.pth": {
+      "sha256": "e65a962e07bcac32a668e6acb9f8ed43cdb1b01cfb97262654dc5b55c0cf3a49",
+      "bytes": 8659174
+    }
+  },
+  "regression_cohort": [
+    20,
+    22,
+    23,
+    24,
+    25
+  ],
+  "fresh_cohort": [
+    {
+      "recording": "subject26",
+      "files": {
+        "vid.avi": {
+          "url": "https://huggingface.co/datasets/thachha901/UBFC/resolve/main/UBFC/subject26/vid.avi?download=true",
+          "sha256": "4aa0555bbac2bbc551c5fada924e640cf833c287d2daabbee80e22fc257f1257",
+          "bytes": 1368689384
+        },
+        "ground_truth.txt": {
+          "url": "https://huggingface.co/datasets/thachha901/UBFC/resolve/main/UBFC/subject26/ground_truth.txt?download=true",
+          "sha256": "5461fcb11405bb5a8165526668bb33eb31c1d6b0da866165d4e71851babb194b",
+          "bytes": 71286
+        }
+      }
+    },
+    {
+      "recording": "subject27",
+      "files": {
+        "vid.avi": {
+          "url": "https://huggingface.co/datasets/thachha901/UBFC/resolve/main/UBFC/subject27/vid.avi?download=true",
+          "sha256": "a91c3437189360d0cac0441137673bc329730e02a9b633a3bc66bae63af4dfb8",
+          "bytes": 1318921256
+        },
+        "ground_truth.txt": {
+          "url": "https://huggingface.co/datasets/thachha901/UBFC/resolve/main/UBFC/subject27/ground_truth.txt?download=true",
+          "sha256": "6cbe1fbde48c1b6a64fc280d4398c0e9b8b64a9cb3a1ef549518d98cf8430808",
+          "bytes": 68694
+        }
+      }
+    },
+    {
+      "recording": "subject30",
+      "files": {
+        "vid.avi": {
+          "url": "https://huggingface.co/datasets/thachha901/UBFC/resolve/main/UBFC/subject30/vid.avi?download=true",
+          "sha256": "ddbcc59f91ce554950e0439563ab2d2c2810cdeb60e75e44d12e1a806e22f41d",
+          "bytes": 1869135560
+        },
+        "ground_truth.txt": {
+          "url": "https://huggingface.co/datasets/thachha901/UBFC/resolve/main/UBFC/subject30/ground_truth.txt?download=true",
+          "sha256": "ccf5b0a9b28e0dd1660b20cf3844981a80ea6a2ca1c5775d04b285da360684bf",
+          "bytes": 97350
+        }
+      }
+    },
+    {
+      "recording": "subject31",
+      "files": {
+        "vid.avi": {
+          "url": "https://huggingface.co/datasets/thachha901/UBFC/resolve/main/UBFC/subject31/vid.avi?download=true",
+          "sha256": "eb4ce1b40b5c9f366b319d0e58bf82a5ce6802dd4039ae611c2a9a6679b352e4",
+          "bytes": 1868213928
+        },
+        "ground_truth.txt": {
+          "url": "https://huggingface.co/datasets/thachha901/UBFC/resolve/main/UBFC/subject31/ground_truth.txt?download=true",
+          "sha256": "e5a2e03a0c0bfcf3f34c22ea871b43690da9b6cc6d51ffc5f4b1e66e93fed9ea",
+          "bytes": 97302
+        }
+      }
+    },
+    {
+      "recording": "subject32",
+      "files": {
+        "vid.avi": {
+          "url": "https://huggingface.co/datasets/thachha901/UBFC/resolve/main/UBFC/subject32/vid.avi?download=true",
+          "sha256": "f91252fd7d97c015c00c46f378c534d6dae50780280c5a816bb81e2fdff326ba",
+          "bytes": 1873743720
+        },
+        "ground_truth.txt": {
+          "url": "https://huggingface.co/datasets/thachha901/UBFC/resolve/main/UBFC/subject32/ground_truth.txt?download=true",
+          "sha256": "a8beed167d0c2b18158bc89d69b73f6c32ced8430e9a83ac6d54d94b84f3b244",
+          "bytes": 97590
+        }
+      }
+    }
+  ],
+  "input_contract": {
+    "fps": 30,
+    "image_size": 72,
+    "frame_depth": 10,
+    "native_chunk_length": 180,
+    "native_inference_chunk_batch": 4,
+    "crop": "fixed first-frame HC face box enlarged 1.5, matching upstream",
+    "native_normalization": "whole video before chunking; offline only",
+    "causal_normalization": "completed selected window only; no future video statistics"
+  },
+  "postprocessing_profiles": {
+    "baseline": {
+      "detrend": "linear",
+      "order": 4,
+      "band_bpm": [
+        40,
+        200
+      ]
+    },
+    "order1": {
+      "detrend": "linear",
+      "order": 1,
+      "band_bpm": [
+        40,
+        200
+      ]
+    },
+    "prior100": {
+      "detrend": "linear then smoothness-prior lambda100",
+      "order": 4,
+      "band_bpm": [
+        40,
+        200
+      ]
+    },
+    "prior100_order1": {
+      "detrend": "linear then smoothness-prior lambda100",
+      "order": 1,
+      "band_bpm": [
+        40,
+        200
+      ]
+    }
+  },
+  "matched_sources": [
+    "causal_window_EfficientPhys_integrated",
+    "face_skin_POS"
+  ],
+  "matched_support": "Original continuous selection and regional eligibility; all sources and filter profiles use identical nearest-frame 30 Hz resampling on a common prefix divisible by model frame depth. No gap >0.25s and >=10s prefix required. No changed exclusions or rate-based window selection.",
+  "native_lane": "Reference preprocessing/whole-video normalization and model batching reported separately; never claimed causal or mixed into primary results.",
+  "selection": "Evaluate all fixed variants on regression cohort first. A candidate must satisfy recovery-gates.json per-recording and pooled requirements. Rank qualifying candidates by lowest pooled MAE, then highest coverage, then lexical source/profile ID. Freeze one choice before any fresh-cohort inference. If none passes, retain fresh cohort unseen and do not change defaults.",
+  "controls": "Flat/no-face and periodic-light control outcomes reported separately; a candidate must not be promoted on labeled-video scores alone.",
+  "limitations": "Engineering prototype; no human camera accuracy or throughput established. Contact BPM alignment retains documented source assumptions. Model/personal frame data remain local and uncommitted."
+}
