@@ -73,9 +73,17 @@ def pulse_source(rgb, fs, method="pos"):
 
 
 def analyze(time, rgb, *, method="pos", low_bpm=40.0, high_bpm=200.0,
-            min_seconds=10.0, max_gap=0.25, _source=None):
+            min_seconds=10.0, max_gap=0.25, _source=None, _support=None):
     grid, uniform, fs, missing, warnings = prepare_series(
         time, rgb, min_seconds=min_seconds, max_gap=max_gap)
+    if _support is not None:
+        count=_support(len(grid),fs)
+        if isinstance(count,bool) or not isinstance(count,(int,np.integer)) or not 2<=count<=len(grid):
+            raise ValueError('Research support must be a valid prefix sample count')
+        grid,uniform=grid[:count],uniform[:count]
+        if grid[-1]-grid[0]<min_seconds:
+            raise ValueError('Common source support is shorter than the minimum analysis duration')
+        warnings.append('Research comparison uses shared source-supported prefix')
     if not 0 < low_bpm < high_bpm < fs * 30:
         raise ValueError("Heart-rate band must be positive, ordered and below Nyquist")
     if _source is None:
