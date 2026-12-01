@@ -157,10 +157,15 @@ Earlier experiments remain available in the [research archive](docs/archive/READ
 
 ## Development
 
-This branch (`work/live-window-engine`) also includes an experimental local
+The live-development branches also include an experimental local
 webcam command and streaming replay with a same-sample batch check. See the
 [streaming prototype guide](docs/STREAMING.md) for setup, timing, and limitations.
 The prototype is kept separate from `main`; live-camera accuracy is not yet measured.
+
+The separate `codex/rppg-recovery` branch adds an optional EfficientPhys backend,
+larger skin-region POS, and fixed-input filtering experiments. The
+[recovery benchmark](docs/RECOVERY_RESULTS.md) reports their results and exact
+reproduction steps. These candidates have not passed the promotion gates.
 
 ```bash
 pytest -q

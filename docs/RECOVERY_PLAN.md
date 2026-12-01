@@ -5,10 +5,12 @@ path. Keep the existing twelve-patch engine as the frozen comparison baseline.
 Do not promote another threshold adjustment or method variant based on how many
 numbers it returns in an unreferenced webcam session.
 
-This is an implementation plan, not a completed accuracy fix. EfficientPhys has
-not been installed, executed, or validated in this checkout. Its public source,
-checkpoint listing, and inference configuration have been inspected. Current
-live defaults and `main` remain unchanged.
+The first offline implementation milestone is now complete on the separate
+`codex/rppg-recovery` branch. EfficientPhys was installed in an optional runtime,
+checked against pinned preprocessing, and executed on the five-recording public
+regression cohort. See the [results and reproduction guide](RECOVERY_RESULTS.md).
+Neither candidate passed the frozen promotion gates. The fresh cohort remains
+unevaluated; live defaults and `main` remain unchanged.
 
 ## Evidence behind the decision
 
@@ -63,8 +65,8 @@ that small patches are the sole cause or that a neural model will solve it.
 ## First implementation milestone: offline reference benchmark
 
 Build a local optional backend and benchmark runner before another personal
-camera test. Use an isolated optional PyTorch environment; the current environment
-has no PyTorch, and the classical CLI should not acquire a mandatory neural-model
+camera test. Use an isolated optional PyTorch environment; the classical CLI
+should not acquire a mandatory neural-model
 dependency. No personal frames are uploaded to an external inference service.
 
 Pin the Toolbox source revision, model implementation, checkpoint bytes,
@@ -126,8 +128,9 @@ keep a separate evaluation cohort.
 
 ## Immediate scope
 
-The next coding task is the optional offline model adapter and labeled-video
-benchmark, including a preprocessing parity test and causal replay. It is not
-another webcam recording request, a UI redesign, or a default switch based on
-agreement. Existing recordings cannot supply the spatial video input required
-by the neural candidate. Keep all work on `work/live-window-engine`; do not merge.
+The optional offline adapter, parity check, completed-window replay, and labeled
+regression benchmark are implemented. Existing private RGB archives also replay
+identically under the original filter, with other filters compared separately.
+They cannot supply the spatial video input required by the neural candidate.
+The next experiment must address reference validity and artifact rejection before
+a camera default changes. Work continues on `codex/rppg-recovery`; do not merge.
