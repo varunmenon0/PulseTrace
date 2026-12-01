@@ -73,7 +73,7 @@ def pulse_source(rgb, fs, method="pos"):
 
 
 def analyze(time, rgb, *, method="pos", low_bpm=40.0, high_bpm=200.0,
-            min_seconds=10.0, max_gap=0.25, _source=None, _support=None):
+            min_seconds=10.0, max_gap=0.25, _source=None, _support=None, _postprocess=None):
     grid, uniform, fs, missing, warnings = prepare_series(
         time, rgb, min_seconds=min_seconds, max_gap=max_gap)
     if _support is not None:
@@ -94,9 +94,14 @@ def analyze(time, rgb, *, method="pos", low_bpm=40.0, high_bpm=200.0,
         if candidate.shape != (len(uniform),) or not np.isfinite(candidate).all():
             raise ValueError('Experimental source must return a finite vector matching the time grid')
         raw = signal.detrend(candidate)
-    sos = signal.butter(4, [low_bpm / 60, high_bpm / 60], btype="bandpass", fs=fs, output="sos")
     try:
-        pulse = signal.sosfiltfilt(sos, raw)
+        if _postprocess is None:
+            sos = signal.butter(4, [low_bpm / 60, high_bpm / 60], btype="bandpass", fs=fs, output="sos")
+            pulse = signal.sosfiltfilt(sos, raw)
+        else:
+            pulse=np.asarray(_postprocess(raw,fs),float)
+            if pulse.shape!=raw.shape or not np.isfinite(pulse).all():
+                raise ValueError('Experimental postprocessing must preserve finite waveform support')
     except ValueError as exc:
         raise ValueError("Segment too short for zero-phase bandpass") from exc
     # Remove edge transients from HR analysis; keep complete waveform for inspection.

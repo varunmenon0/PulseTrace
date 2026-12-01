@@ -13,6 +13,7 @@ dependencies = ["numpy>=1.26,<3", "scipy>=1.11,<2", "opencv-contrib-python>=4.8,
 
 [project.optional-dependencies]
 dev = ["pytest>=8,<10", "build>=1.2,<2"]
+neural = ["torch>=2.6,<3"]
 
 [project.scripts]
 pulsetrace = "pulsetrace.cli:main"
