@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "frozen_on": "2026-12-01",
+  "status": "Engineering acceptance targets; no candidate model has been executed under this specification",
+  "source_revision": "b7500b848f84ad7f86e277b4612563b69f4f88f9",
+  "candidates": ["PURE-trained EfficientPhys, official checkpoint/preprocessing", "larger face-skin POS baseline"],
+  "checkpoint_policy": "Record and commit the exact checkpoint/source/configuration checksums before scoring; no selection from user BPM",
+  "regression_cohort": [20, 22, 23, 24, 25],
+  "fresh_cohort_rule": "Next five available numerically ordered UBFC recording directories after 25; availability list frozen before predictions; failed records remain failures and are not replaced",
+  "training_overlap_policy": "PURE-trained checkpoint for UBFC evaluation; verify and record training provenance before execution",
+  "matched_primary_evaluation": {"window_seconds": 12, "step_seconds": 6, "band_bpm": [40, 200], "motion_exclusions": "Identical original baseline masks/support; any changed ROI/gate/window is a separately reported ablation", "reference_policy": "Preserve existing supported-band/gap validity checks and elapsed-time alignment assumptions; no post-prediction offset fitting", "native_pipeline_results": "Separate from matched primary and causal-streaming results"},
+  "targets": {"reference_valid_window_coverage_overall_minimum": 0.8, "reference_valid_window_coverage_each_recording_minimum": 0.8, "accepted_mae_bpm_maximum": 5, "accepted_absolute_error_bpm_maximum": 10},
+  "required_reports": ["all planned/completed/failed recordings", "all nominal and reference-valid windows", "abstentions and coverage", "accepted-set and common-window errors", "largest accepted errors", "native versus causal replay", "actual host latency/sample-loss observations", "flat/no-face and periodic-light controls"],
+  "promotion_blocks": ["training/evaluation overlap", "hidden future video statistics in claimed streaming results", "stale or held-over reading presented as current", "difficult recordings/windows dropped after predictions", "flat/no-face output accepted as pulse", "periodic-light artifact accepted under proposed validity policy", "any failed numerical target", "unresolved reference provenance or alignment problem"],
+  "personal_validation": "One frozen-pipeline session with simultaneous independent pulse reference before claiming camera accuracy on the user's setup; manual count supports only a coarse interval-average comparison",
+  "limitations": "Targets are engineering requirements, not clinical standards. Device-label agreement and a small same-dataset cohort do not establish clinical accuracy or generalization. Raw source videos, private camera data, downloaded models and generated outputs remain uncommitted. No merge is authorized."
+}

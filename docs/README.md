@@ -22,6 +22,7 @@ settings and results; see each protocol before comparing scores.
 - [Extraction experiments](EXTRACTION_EXPERIMENTS.md): fixed color-projection variants, paired synthetic results, and saved-session comparisons.
 - [Published pipeline review](PIPELINE_REVIEW.md): pinned source comparison with rPPG-Toolbox, pyVHR, and iPhys.
 - [Reference-source study](REFERENCE_SOURCES.md): waveform parity checks and matched-support POS/CHROM comparisons.
+- [Live-estimator recovery plan](RECOVERY_PLAN.md): end-to-end implementation milestones and frozen accuracy/coverage gates.
 - [Background-light reference](LIGHTING_REFERENCE.md): experimental candidate screening, paired controls, and reference failure modes.
 - [Tracking observations](TRACKING_OBSERVATIONS.md): optional image-motion comparison and paired numeric diagnostic recording.
 - [Diagnostics](DIAGNOSTICS.md): inspect signals, geometry, and quality decisions.
