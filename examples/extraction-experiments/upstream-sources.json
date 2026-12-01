@@ -1,0 +1,100 @@
+{
+  "reviewed_on": "2026-11-30",
+  "pulsetrace_commit": "604920f84b4b1564c979b892763ed6067fc30d7a",
+  "scope": "Source inspection only; not an upstream package execution or accuracy benchmark",
+  "repositories": [
+    {
+      "repository": "ubicomplab/rPPG-Toolbox",
+      "commit": "b7500b848f84ad7f86e277b4612563b69f4f88f9",
+      "files": [
+        {
+          "path": "unsupervised_methods/methods/POS_WANG.py",
+          "git_blob_sha": "3a66a40d84453678a95aa1988dcfd25bd74a6e0c",
+          "url": "https://github.com/ubicomplab/rPPG-Toolbox/blob/b7500b848f84ad7f86e277b4612563b69f4f88f9/unsupervised_methods/methods/POS_WANG.py"
+        },
+        {
+          "path": "unsupervised_methods/methods/CHROME_DEHAAN.py",
+          "git_blob_sha": "238ff1bf96164aba3b9d6695e7b0701d9b4aed66",
+          "url": "https://github.com/ubicomplab/rPPG-Toolbox/blob/b7500b848f84ad7f86e277b4612563b69f4f88f9/unsupervised_methods/methods/CHROME_DEHAAN.py"
+        },
+        {
+          "path": "unsupervised_methods/utils.py",
+          "git_blob_sha": "a2c1614ef56c875ae317d33800e08cf01a8cc06c",
+          "url": "https://github.com/ubicomplab/rPPG-Toolbox/blob/b7500b848f84ad7f86e277b4612563b69f4f88f9/unsupervised_methods/utils.py"
+        },
+        {
+          "path": "evaluation/post_process.py",
+          "git_blob_sha": "ccd6c4447f2bbcabeb6e3254b753dfa5f48c762b",
+          "url": "https://github.com/ubicomplab/rPPG-Toolbox/blob/b7500b848f84ad7f86e277b4612563b69f4f88f9/evaluation/post_process.py"
+        },
+        {
+          "path": "dataset/data_loader/BaseLoader.py",
+          "git_blob_sha": "d350fad69071b917e3b626d4dc52e52eb48f7d21",
+          "url": "https://github.com/ubicomplab/rPPG-Toolbox/blob/b7500b848f84ad7f86e277b4612563b69f4f88f9/dataset/data_loader/BaseLoader.py"
+        },
+        {
+          "path": "unsupervised_methods/unsupervised_predictor.py",
+          "git_blob_sha": "ebbaf762e5e104345e7828189f8b90fe21c88749",
+          "url": "https://github.com/ubicomplab/rPPG-Toolbox/blob/b7500b848f84ad7f86e277b4612563b69f4f88f9/unsupervised_methods/unsupervised_predictor.py"
+        }
+      ]
+    },
+    {
+      "repository": "phuselab/pyVHR",
+      "commit": "a6270f04a97f05a13d145dd0a5e8c8df48d8bd62",
+      "files": [
+        {
+          "path": "pyVHR/BVP/methods.py",
+          "git_blob_sha": "50fed338f6f4107ba746eef43b4dd5979b1ab854",
+          "url": "https://github.com/phuselab/pyVHR/blob/a6270f04a97f05a13d145dd0a5e8c8df48d8bd62/pyVHR/BVP/methods.py"
+        },
+        {
+          "path": "pyVHR/BVP/filters.py",
+          "git_blob_sha": "665e1dc041a45d20fecfd793b2e6ec7bc31f75e8",
+          "url": "https://github.com/phuselab/pyVHR/blob/a6270f04a97f05a13d145dd0a5e8c8df48d8bd62/pyVHR/BVP/filters.py"
+        },
+        {
+          "path": "pyVHR/BVP/BVP.py",
+          "git_blob_sha": "6a94e382235ab61e73c284937f0db52aad573e6f",
+          "url": "https://github.com/phuselab/pyVHR/blob/a6270f04a97f05a13d145dd0a5e8c8df48d8bd62/pyVHR/BVP/BVP.py"
+        },
+        {
+          "path": "pyVHR/analysis/pipeline.py",
+          "git_blob_sha": "11751f41ca9f82a2e374d54e4e65ec92a3be29aa",
+          "url": "https://github.com/phuselab/pyVHR/blob/a6270f04a97f05a13d145dd0a5e8c8df48d8bd62/pyVHR/analysis/pipeline.py"
+        },
+        {
+          "path": "pyVHR/BPM/BPM.py",
+          "git_blob_sha": "e75770f9dae0c2a913e53787b137aee8a02f1f80",
+          "url": "https://github.com/phuselab/pyVHR/blob/a6270f04a97f05a13d145dd0a5e8c8df48d8bd62/pyVHR/BPM/BPM.py"
+        },
+        {
+          "path": "pyVHR/extraction/skin_extraction_methods.py",
+          "git_blob_sha": "9bbef25d7f96a4e243ecd1943f5e709c2ffd9872",
+          "url": "https://github.com/phuselab/pyVHR/blob/a6270f04a97f05a13d145dd0a5e8c8df48d8bd62/pyVHR/extraction/skin_extraction_methods.py"
+        },
+        {
+          "path": "pyVHR/BPM/utils.py",
+          "git_blob_sha": "e98efad6a0d73b3c3880f62177317662156ba138",
+          "url": "https://github.com/phuselab/pyVHR/blob/a6270f04a97f05a13d145dd0a5e8c8df48d8bd62/pyVHR/BPM/utils.py"
+        }
+      ]
+    },
+    {
+      "repository": "danmcduff/iphys-toolbox",
+      "commit": "65deeb46aea80c04009fe304a6612e4ef1497f08",
+      "files": [
+        {
+          "path": "POS_WANG.m",
+          "git_blob_sha": "a429c5c6690482247621703f73d34459ad5013c6",
+          "url": "https://github.com/danmcduff/iphys-toolbox/blob/65deeb46aea80c04009fe304a6612e4ef1497f08/POS_WANG.m"
+        },
+        {
+          "path": "CHROM_DEHAAN.m",
+          "git_blob_sha": "c0e4246d59c7298a80aac2ff64fcf6d25f2e2597",
+          "url": "https://github.com/danmcduff/iphys-toolbox/blob/65deeb46aea80c04009fe304a6612e4ef1497f08/CHROM_DEHAAN.m"
+        }
+      ]
+    }
+  ]
+}

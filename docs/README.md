@@ -20,6 +20,7 @@ settings and results; see each protocol before comparing scores.
 
 - [Streaming prototype](STREAMING.md): branch-only replay engine and local webcam command.
 - [Extraction experiments](EXTRACTION_EXPERIMENTS.md): fixed color-projection variants, paired synthetic results, and saved-session comparisons.
+- [Published pipeline review](PIPELINE_REVIEW.md): pinned source comparison with rPPG-Toolbox, pyVHR, and iPhys.
 - [Background-light reference](LIGHTING_REFERENCE.md): experimental candidate screening, paired controls, and reference failure modes.
 - [Tracking observations](TRACKING_OBSERVATIONS.md): optional image-motion comparison and paired numeric diagnostic recording.
 - [Diagnostics](DIAGNOSTICS.md): inspect signals, geometry, and quality decisions.
