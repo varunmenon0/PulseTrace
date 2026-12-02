@@ -81,6 +81,8 @@ class PulseStream:
         self.finalized_windows = 0
         self.estimated_windows = 0
         self.uncertain_windows = 0
+        self.face_skin_windows=0
+        self.face_skin_candidates=0
         self.face_available = False
 
     def reset(self, reason="session_reset"):
@@ -133,6 +135,12 @@ class PulseStream:
                 consensus_policy=self.consensus, window_policy=self.window_policy, window_starts=[start],
                 include_diagnostics=True,min_peak_fraction=self.min_peak_fraction)
             row = report['windows'][0]
+            if any(s.face_skin is not None for s in self.samples):
+                from .face_skin import compare_window
+                row['quality']['face_skin_pos']=compare_window(self.samples,row,
+                    min_peak_fraction=self.min_peak_fraction,window_policy=self.window_policy)
+                self.face_skin_windows+=1
+                self.face_skin_candidates+=row['quality']['face_skin_pos']['bpm'] is not None
             if self.agreement_policy == 'flag':
                 pos = row['methods']['pos']['twelve_patches']['regional_gate']['bpm_candidate']
                 green = row['methods']['green']['twelve_patches']['regional_gate']['bpm_candidate']

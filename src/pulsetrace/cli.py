@@ -70,6 +70,8 @@ def main(argv=None):
     live.add_argument('--tracking-diagnostics',action='store_true',
                       help='Record optional image-motion versus landmark diagnostics; no changes to pulse rules')
     for cmd, folder in ((replay, 'replay'), (live, 'webcam')):
+        cmd.add_argument('--face-skin-diagnostic',action='store_true',
+                         help='Compare larger-face POS on identical frames; save RGB means only, no display replacement')
         cmd.add_argument('--min-peak-fraction',type=float,default=.35,
                          help='Spectral concentration cutoff, e.g. 0.30; not calibrated confidence')
         cmd.add_argument('--sampling', choices=['landmarks', 'fractional'], default='fractional')
@@ -118,7 +120,7 @@ def main(argv=None):
             from .live import replay as run_replay, webcam as run_webcam
             options = dict(sampling=args.sampling, method=args.method, consensus=args.consensus,
                            window_policy=args.window_policy, agreement_policy=args.agreement_policy,
-                           min_peak_fraction=args.min_peak_fraction)
+                           min_peak_fraction=args.min_peak_fraction,face_skin_diagnostic=args.face_skin_diagnostic)
             synthetic = args.command == 'replay' and args.fixture_profile is not None
             if synthetic:
                 from .controlled import ControlledTracker
