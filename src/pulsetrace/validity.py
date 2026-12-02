@@ -37,7 +37,7 @@ def withhold(candidate,image,background):
         interpretation='Passing observations do not validate a physiological pulse')
 
 
-def guarded_estimate(time,frames,skin_rgb,background_rgb,*,quality_eligible,source='pos',backend=None):
+def guarded_estimate(time,frames,skin_rgb,background_rgb,*,quality_eligible,source='pos',backend=None,noise_screen=False):
     """Research-only completed-window estimate with no stale-value fallback.
 
     Caller must supply original quality eligibility and the same paired 30 Hz
@@ -64,5 +64,11 @@ def guarded_estimate(time,frames,skin_rgb,background_rgb,*,quality_eligible,sour
         wave=backend.predict_window(frames)
     else:wave=pulse_source(rgb,30.,'pos')
     result=score_waveform(t,wave,derivative=source=='efficientphys')
-    return dict(withhold(result.bpm,image,background),inference_performed=source=='efficientphys',
-                waveform_start_s=float(result.time[0]),waveform_end_s=float(result.time[-1]))
+    decision=dict(withhold(result.bpm,image,background),inference_performed=source=='efficientphys',
+                  waveform_start_s=float(result.time[0]),waveform_end_s=float(result.time[-1]))
+    if noise_screen:
+        from .noise import prepare_noise_test,screen_noise
+        observation=screen_noise(decision['bpm'],prepare_noise_test(t,rgb))
+        decision['noise']=observation;decision['bpm']=observation['bpm']
+        if observation['status']=='insufficient_rgb_periodicity':decision['status']=observation['status']
+    return decision

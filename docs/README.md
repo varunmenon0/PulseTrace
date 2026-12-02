@@ -25,6 +25,7 @@ settings and results; see each protocol before comparing scores.
 - [Live-estimator recovery plan](RECOVERY_PLAN.md): end-to-end implementation milestones and frozen accuracy/coverage gates.
 - [Recovery benchmark and filtering](RECOVERY_RESULTS.md): optional neural adapter, paired filters, public-video results, artifact controls, and reference audit.
 - [Contact references and withholding](REFERENCE_VALIDITY.md): independent beats, protected estimation API, global-color/background checks, and explicit failure cases.
+- [Noise-null screen](NOISE_SCREEN.md): paired permutation-test experiment, rejected default, and valid-reading losses.
 - [Background-light reference](LIGHTING_REFERENCE.md): experimental candidate screening, paired controls, and reference failure modes.
 - [Tracking observations](TRACKING_OBSERVATIONS.md): optional image-motion comparison and paired numeric diagnostic recording.
 - [Diagnostics](DIAGNOSTICS.md): inspect signals, geometry, and quality decisions.
