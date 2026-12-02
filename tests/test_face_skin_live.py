@@ -50,10 +50,10 @@ def test_same_window_diagnostic_never_replaces_main_estimate_or_holds_stale_valu
     state=extra.state(data[-1].time+1)
     assert state['status']=='capture_stalled' and state['bpm'] is None
     # Preview must render unavailable on a stalled capture, even with a prior diagnostic.
-    import pulsetrace.live as live
+    import pulsetrace.demo_layout as layout
     messages=[]
     with monkeypatch.context() as patch:
-        patch.setattr(live,'text',lambda draw,message,*args,**kwargs:messages.append(message))
+        patch.setattr(layout,'text',lambda draw,message,*args,**kwargs:messages.append(message))
         assert preview_frame(np.zeros((240,320,3),np.uint8),None,state,data[-1].time+1).shape==(700,1120,3)
     assert 'Unavailable' in messages
     assert f"{state['latest_window']['quality']['face_skin_pos']['bpm']:.1f} BPM" not in messages
