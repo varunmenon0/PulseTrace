@@ -27,7 +27,7 @@ def event_log(output, metadata):
 
 
 def configuration(engine):
-    return dict(method=engine.method, consensus=engine.consensus,
+    result=dict(method=engine.method, consensus=engine.consensus,
                 window_policy=engine.window_policy, window_seconds=engine.window_seconds,
                 step_seconds=engine.step_seconds, lookahead_seconds=engine.lookahead_seconds,
                 max_gap_seconds=engine.max_gap, max_buffer_samples=engine.max_samples,
@@ -36,6 +36,8 @@ def configuration(engine):
                 agreement_policy=engine.agreement_policy,
                 agreement_tolerance_bpm=METHOD_AGREEMENT_TOLERANCE_BPM,
                 threshold_status='Unvalidated engineering heuristics')
+    if engine.min_peak_fraction!=.35:result['min_peak_fraction']=engine.min_peak_fraction
+    return result
 
 
 def verify_batch(groups, readings, engine):
@@ -49,7 +51,7 @@ def verify_batch(groups, readings, engine):
             continue
         extraction = samples_to_extraction(samples)
         report = build_regional_comparison(extraction, consensus_policy=engine.consensus,
-                                          window_policy=engine.window_policy)
+                                          window_policy=engine.window_policy,min_peak_fraction=engine.min_peak_fraction)
         actual = [r for r in readings if r.session == session]
         eligible = [w for w in report['windows'] if w['end_s']+.5 <= samples[-1].time+1e-9]
         pending += len(report['windows'])-len(eligible)
@@ -73,12 +75,12 @@ def verify_batch(groups, readings, engine):
 
 
 def replay(video, tracker, output, *, sampling='fractional', method='pos', consensus='patch',
-           window_policy='continuous', verify=False, synthetic=False, agreement_policy='off'):
+           window_policy='continuous', verify=False, synthetic=False, agreement_policy='off',min_peak_fraction=.35):
     from .video import VideoReader
 
     sampler = FrameSampler(sampling=sampling)
     engine = PulseStream(method=method, consensus=consensus, window_policy=window_policy,
-                         agreement_policy=agreement_policy)
+                         agreement_policy=agreement_policy,min_peak_fraction=min_peak_fraction)
     groups, readings = {}, []  # Populated only by the explicitly requested full-session audit.
     frames = 0
     last_state = None
@@ -122,7 +124,7 @@ def replay(video, tracker, output, *, sampling='fractional', method='pos', conse
 
 
 def replay_samples(source, output, *, method=None, consensus=None, window_policy=None, verify=False,
-                   agreement_policy=None):
+                   agreement_policy=None,min_peak_fraction=None):
     """Reprocess archived measurements without a camera, face model, or expected BPM."""
     import hashlib
 
@@ -148,7 +150,8 @@ def replay_samples(source, output, *, method=None, consensus=None, window_policy
                              window_policy=window_policy if window_policy is not None else saved.get('window_policy'),
                              max_samples=saved.get('max_buffer_samples',10000),
                              agreement_policy=agreement_policy if agreement_policy is not None else
-                                 saved.get('agreement_policy','off'))
+                                 saved.get('agreement_policy','off'),
+                             min_peak_fraction=saved.get('min_peak_fraction',.35) if min_peak_fraction is None else min_peak_fraction)
         groups, readings = {}, []
         count = 0
         session = dict(mode='sample_replay', synthetic=metadata.get('synthetic',False),
@@ -253,13 +256,13 @@ def preview_frame(bgr, points, state, now, background=None):
 
 def webcam(tracker, output, *, device=0, sampling='fractional', method='pos', consensus='patch',
            window_policy='continuous', seconds=None, preview=True, agreement_policy='flag', background_roi=None,
-           tracking_diagnostics=False):
+           tracking_diagnostics=False,min_peak_fraction=.35):
     from .capture import CameraSession
 
     if seconds is not None and (not np.isfinite(seconds) or seconds <= 0):
         raise ValueError('seconds must be positive and finite')
     engine = PulseStream(method=method, consensus=consensus, window_policy=window_policy,
-                         agreement_policy=agreement_policy)
+                         agreement_policy=agreement_policy,min_peak_fraction=min_peak_fraction)
     sampler = FrameSampler(sampling=sampling,background_roi=background_roi,tracking_diagnostics=tracking_diagnostics)
     last_state = None
     processing = 0.

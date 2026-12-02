@@ -73,7 +73,10 @@ def pulse_source(rgb, fs, method="pos"):
 
 
 def analyze(time, rgb, *, method="pos", low_bpm=40.0, high_bpm=200.0,
-            min_seconds=10.0, max_gap=0.25, _source=None, _support=None, _postprocess=None):
+            min_seconds=10.0, max_gap=0.25, _source=None, _support=None, _postprocess=None,
+            min_peak_fraction=0.35):
+    if isinstance(min_peak_fraction,(bool,np.bool_)) or not np.isfinite(min_peak_fraction) or not 0<=min_peak_fraction<=1:
+        raise ValueError('min_peak_fraction must be a finite fraction from 0 to 1')
     grid, uniform, fs, missing, warnings = prepare_series(
         time, rgb, min_seconds=min_seconds, max_gap=max_gap)
     if _support is not None:
@@ -127,7 +130,7 @@ def analyze(time, rgb, *, method="pos", low_bpm=40.0, high_bpm=200.0,
     if np.std(pulse) < 1e-7 or p.sum() < 1e-16:
         bpm = None
         warnings.append("Flat/near-flat signal: no usable pulse estimate")
-    elif fraction < 0.35:
+    elif fraction < min_peak_fraction:
         bpm = None
         warnings.append("Diffuse spectrum: no usable pulse estimate")
     elif peak == 0 or peak == len(p) - 1:

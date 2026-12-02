@@ -56,7 +56,7 @@ class PulseStream:
     max_gap = .25
 
     def __init__(self, *, method="pos", consensus="patch", window_policy="continuous", max_samples=10000,
-                 agreement_policy='off'):
+                 agreement_policy='off', min_peak_fraction=.35):
         if method not in ('pos', 'green') or consensus not in ('patch', 'zone') or window_policy not in ('full', 'continuous'):
             raise ValueError("Unknown stream configuration")
         if not isinstance(max_samples, int) or isinstance(max_samples, bool) or max_samples < 2:
@@ -65,6 +65,9 @@ class PulseStream:
             raise ValueError('Unknown agreement policy')
         self.method, self.consensus, self.window_policy = method, consensus, window_policy
         self.agreement_policy = agreement_policy
+        if isinstance(min_peak_fraction,(bool,np.bool_)) or not np.isfinite(min_peak_fraction) or not 0<=min_peak_fraction<=1:
+            raise ValueError('min_peak_fraction must be a finite fraction from 0 to 1')
+        self.min_peak_fraction=float(min_peak_fraction)
         self.max_samples = max_samples
         self.samples = deque()
         self.latest = None
@@ -128,7 +131,7 @@ class PulseStream:
             start = self.next_start
             report = build_regional_comparison(samples_to_extraction(self.samples),
                 consensus_policy=self.consensus, window_policy=self.window_policy, window_starts=[start],
-                include_diagnostics=True)
+                include_diagnostics=True,min_peak_fraction=self.min_peak_fraction)
             row = report['windows'][0]
             if self.agreement_policy == 'flag':
                 pos = row['methods']['pos']['twelve_patches']['regional_gate']['bpm_candidate']

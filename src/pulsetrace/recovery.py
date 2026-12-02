@@ -38,7 +38,7 @@ def analyze_filtered(time,rgb,profile='baseline',*,method='pos'):
     return analyze(time,rgb,method=method,_postprocess=postprocessor(profile))
 
 
-def score_waveform(time,values,profile='baseline',*,derivative=False):
+def score_waveform(time,values,profile='baseline',*,derivative=False,min_peak_fraction=.35):
     """All variants retain identical support, 40–200 band and spectral decisions."""
     callback=postprocessor(profile)
     t,x=np.asarray(time,float),np.asarray(values,float)
@@ -47,7 +47,7 @@ def score_waveform(time,values,profile='baseline',*,derivative=False):
     dummy=np.ones((len(t),3))
     grid,_,_,_,_=prepare_series(t,dummy)
     source=np.interp(grid,t,x)
-    return analyze(t,dummy,_source=lambda rgb,fs:source,_postprocess=callback)
+    return analyze(t,dummy,_source=lambda rgb,fs:source,_postprocess=callback,min_peak_fraction=min_peak_fraction)
 
 
 def standardize(frames):

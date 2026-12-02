@@ -70,6 +70,8 @@ def main(argv=None):
     live.add_argument('--tracking-diagnostics',action='store_true',
                       help='Record optional image-motion versus landmark diagnostics; no changes to pulse rules')
     for cmd, folder in ((replay, 'replay'), (live, 'webcam')):
+        cmd.add_argument('--min-peak-fraction',type=float,default=.35,
+                         help='Spectral concentration cutoff, e.g. 0.30; not calibrated confidence')
         cmd.add_argument('--sampling', choices=['landmarks', 'fractional'], default='fractional')
         cmd.add_argument('--method', choices=['pos', 'green'], default='pos')
         cmd.add_argument('--consensus', choices=['patch', 'zone'], default='patch')
@@ -79,6 +81,8 @@ def main(argv=None):
                          help='Flag conflicting POS/green votes as uncertain; experimental, not validated confidence')
     saved = sub.add_parser('replay-samples', help='Reprocess saved RGB/geometry samples without a camera')
     saved.add_argument('samples', type=Path)
+    saved.add_argument('--min-peak-fraction',type=float,default=None,
+                       help='Override saved spectral cutoff; omitted preserves archived setting')
     saved.add_argument('--output', type=Path, default=Path('outputs/sample-replay'))
     saved.add_argument('--method', choices=['pos','green'], default=None)
     saved.add_argument('--consensus', choices=['patch','zone'], default=None)
@@ -106,14 +110,15 @@ def main(argv=None):
             from .live import replay_samples
             summary = replay_samples(args.samples, args.output, method=args.method, consensus=args.consensus,
                                      window_policy=args.window_policy, verify=args.verify_batch,
-                                     agreement_policy=args.agreement_policy)
+                                     agreement_policy=args.agreement_policy,min_peak_fraction=args.min_peak_fraction)
             print(json.dumps(summary, indent=2))
             return 0 if summary['estimated_windows'] else 2
         if args.command in ('replay', 'webcam'):
             from contextlib import nullcontext
             from .live import replay as run_replay, webcam as run_webcam
             options = dict(sampling=args.sampling, method=args.method, consensus=args.consensus,
-                           window_policy=args.window_policy, agreement_policy=args.agreement_policy)
+                           window_policy=args.window_policy, agreement_policy=args.agreement_policy,
+                           min_peak_fraction=args.min_peak_fraction)
             synthetic = args.command == 'replay' and args.fixture_profile is not None
             if synthetic:
                 from .controlled import ControlledTracker

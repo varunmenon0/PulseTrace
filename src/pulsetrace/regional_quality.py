@@ -85,7 +85,7 @@ def gate_candidates(candidates, zones, usable, *, consensus_policy="patch"):
 
 def build_regional_comparison(extraction, *, area_policy="strict", consensus_policy="patch", max_gap=.25,
                               window_policy="full", continuous_min_seconds=10., window_starts=None,
-                              include_diagnostics=False):
+                              include_diagnostics=False, min_peak_fraction=.35):
     """Compare saved pulse candidates on matching continuous fixed windows."""
     from .signal import analyze
     from .patches import PATCHES
@@ -140,7 +140,8 @@ def build_regional_comparison(extraction, *, area_policy="strict", consensus_pol
                     if len(samples) and np.isfinite(samples).all() and np.all(samples>0):
                         try:
                             result=analyze(t[chosen],samples,method=method,
-                                min_seconds=11.9 if window_policy=='full' else continuous_min_seconds,max_gap=max_gap)
+                                min_seconds=11.9 if window_policy=='full' else continuous_min_seconds,max_gap=max_gap,
+                                min_peak_fraction=min_peak_fraction)
                             bpm=result.bpm
                             if include_diagnostics and label == 'twelve_patches':
                                 from .patch_diagnostics import signal_detail
@@ -172,6 +173,7 @@ def build_regional_comparison(extraction, *, area_policy="strict", consensus_pol
     if window_policy == 'continuous':
         report['configuration'].update(window_policy=window_policy,continuous_min_seconds=continuous_min_seconds)
         report['limitation']='Analyze only the selected contiguous clean support, never bridge exclusions; nominal window may include unused artifacts'
+    if min_peak_fraction!=.35:report['configuration']['min_peak_fraction']=min_peak_fraction
     return report
 
 
