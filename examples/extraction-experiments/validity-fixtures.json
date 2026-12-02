@@ -1,0 +1,45 @@
+{
+  "base_recording": "subject20",
+  "base_frame_index": 0,
+  "base_crop_sha256": "30508d8c7cc4b199b2dea6d10bcbc78525bf98246320ad220dea6758877d3e38",
+  "image_shape": [
+    72,
+    72,
+    3
+  ],
+  "skin_ellipse": {
+    "center": [
+      36,
+      36
+    ],
+    "radii": [
+      20,
+      24
+    ]
+  },
+  "relative_pulse_rgb": [
+    0.005,
+    0.013,
+    0.003
+  ],
+  "light_channel_multipliers": [
+    1,
+    0.5,
+    1.5
+  ],
+  "relative_noise_std": 0.001,
+  "background_base_rgb": [
+    110,
+    100,
+    130
+  ],
+  "background_shared_light_rgb": [
+    0.75,
+    1,
+    1.25
+  ],
+  "quantization": "Round, clip to 0-255, uint8; RGB and image inputs derived from the same quantized frames",
+  "generation": "Cartesian rates/amplitudes/seeds from validity-protocol; pulse absent on static/noise/light-only fixtures; identical-input pulse versus localized-light pair reported separately",
+  "pulse_contamination": "Background contains relative pulse RGB synchronized to true injected pulse; deliberately invalid independent reference",
+  "no_reference": "Explicit missing background, never replaced with synthetic flat values"
+}
