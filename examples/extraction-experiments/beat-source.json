@@ -1,0 +1,10 @@
+{
+  "repository": "neuropsychology/NeuroKit",
+  "revision": "c6b8e938017f030667ea79e8bc9b5b6dd3925882",
+  "tag": "v0.2.12",
+  "files": {
+    "ppg_findpeaks.py": "798927e72229bd505ac6aa9b2eba48c988266c8d0471f39de0855c371623583c",
+    "signal_smooth.py": "6efb14ae59eb94a1d7b24c545682c6e57edc6619ae03da0309ddf20621e157c8",
+    "ppg_clean.py": "6267508c0e17d3b4f46d562d35faf0427f837ed93903e424fdd66961b480faf7"
+  }
+}
