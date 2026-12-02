@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "frozen_on": "2026-12-02",
+  "thresholds": [0.35, 0.30, 0.25],
+  "meaning": "Minimum fraction of 40-200 BPM band power within +/-0.15 Hz of interpolated spectral peak; not calibrated probability of a human pulse",
+  "matched": "Same frames, RGB, filters, support, motion exclusions and consensus. Only spectral concentration cutoff changes. Flat signals and band-boundary peaks remain rejected.",
+  "public": "All 49 windows in subjects 20,22,23,24,25; original device labels and supplemental automatic contact beats reported separately, including abstentions and common-window changes",
+  "private": "Saved webcam-test-4, webcam-test-5, webcam-lighting-1, webcam-tracking-1 exact original selected support and usable parents. Verify baseline raw POS/green votes; no per-window human accuracy claim",
+  "controls": "Regenerate all 115 previous shared quantized controls; POS estimates at every cutoff. Hold previous image/background checks fixed. No-pulse controls and correct pulse readings lost reported separately.",
+  "policy": "No expected-BPM tuning, no fresh cohort, no automatic default or promotion based solely on increased availability"
+}
