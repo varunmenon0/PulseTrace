@@ -1,0 +1,42 @@
+{
+  "version": 1,
+  "frozen_on": "2026-12-01",
+  "purpose": "Development-only reference adjudication and withholding controls; preserve the original recovery experiment and all failed promotion gates",
+  "regression_cohort": [20, 22, 23, 24, 25],
+  "fresh_cohort": [26, 27, 30, 31, 32],
+  "fresh_policy": "Do not infer on the fresh cohort without independently reviewed contact labels and clock provenance, plus passed numerical and artifact gates. An automatic beat detector alone does not satisfy those requirements.",
+  "primary_source": "face_skin_POS/baseline",
+  "comparator": "causal_EfficientPhys/baseline",
+  "camera_support": "Reuse original saved matched support, frame indices, filters and motion exclusions without changing either candidate waveform or BPM",
+  "contact_reference": {
+    "status": "Automatic supplemental reference, not human-reviewed ground truth or a replacement for frozen device-label gates",
+    "input": "First contact waveform row and third elapsed-time row; average exact duplicate timestamps",
+    "clock_offset_seconds": 0,
+    "timing": "Split at gaps >0.25 seconds, resample each segment at 60 Hz without extrapolation; no offset, peak-polarity, smoothing, band or lag fit to camera estimates",
+    "detector": "Elgendi 2013; independently implement and check against NeuroKit2 v0.2.12 source",
+    "cleaning": {"butterworth_order": 2, "band_hz": [0.5, 8], "zero_phase": true},
+    "peak_parameters": {"peak_window_s": 0.111, "beat_window_s": 0.667, "beat_offset": 0.02, "minimum_delay_s": 0.3},
+    "edge_exclusion_s": 1,
+    "window_policy": "Require beats bracketing both window edges in a single reference segment, all overlapping RR rates within 40-200 BPM, at least six intervals, and beat-derived versus contact-spectral rate difference <=5 BPM",
+    "aggregation": "Time-weighted mean of 60/RR; identical for nominal and selected-support references. Nominal reference eligibility is evaluated even for unavailable camera windows.",
+    "label_comparison": "Retain original device-label medians, supported-band failures, and old scores. Report contact-only differences and clock discrepancies separately; never fit or silently replace a label."
+  },
+  "withholding_policy": {
+    "static": "Reject byte-identical model-sized frames before normalization/inference",
+    "global_color": "For each channel fit per-frame gain and offset to the first raw crop using all pixels. Reject if these global transforms explain >=95% of total temporal pixel energy. This is ambiguity, not a lighting diagnosis.",
+    "minimum_global_explained_fraction": 0.95,
+    "background_roi_xywh": [0.02, 0.02, 0.12, 0.12],
+    "background": "Use existing fixed 40-200 BPM, +/-0.15 Hz, >=35% channel-power overlap screen. Withhold when paired reference is missing or geometrically overlaps the padded tracked face. Never replace a candidate frequency.",
+    "no_face": "Retain original pre-inference quality/support exclusions",
+    "scope": "Offline optional research policy; no live defaults changed"
+  },
+  "synthetic_controls": {
+    "fps": 30, "seconds": 12, "pulse_bpm": [48, 90, 120, 180],
+    "light_bpm": [54, 75, 138], "relative_light_amplitudes": [0.02, 0.06],
+    "seeds": [709, 911],
+    "cases": ["static", "noise_only", "pulse_only", "global_light_only", "localized_light_only", "pulse_and_shared_light", "pulse_light_same_frequency", "missing_background", "pulse_contaminated_background"],
+    "scoring": "Report raw and withheld pulse-present coverage/errors and no-pulse false candidates separately. Quantize image controls to uint8. Include a pair of identical inputs labelled as localized lighting versus pulse to expose non-identifiability. No successful-control selection or threshold retuning."
+  },
+  "public_scoring": "All five planned recordings, all 49 nominal windows, nominal automatic-reference validity independent of camera output, actual-support reference, raw versus withheld availability/errors, correct readings lost, and common windows. Original device-label summary remains byte-identical.",
+  "promotion": "The original recovery gates are unchanged. This development experiment cannot establish clinical accuracy, reviewed beat quality, physical synchronization, or reliable artifact rejection on its own."
+}
