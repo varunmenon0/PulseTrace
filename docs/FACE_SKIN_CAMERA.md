@@ -18,6 +18,10 @@ Use a new output directory for each attempt. Keep your face in view in steady,
 diffuse light. The first completed window needs about 12.5 seconds, then updates
 are spaced six seconds apart. Press Q or Esc to stop early.
 
+Webcam capture now defaults to a 640×480 request with an aspect-preserving
+processing bound. See [camera resolution](CAMERA_RESOLUTION.md) for the explicit
+lower-resolution comparison command, actual-size logs, and native-mode override.
+
 The original estimate remains at the top. The secondary **Larger-face comparison**
 shows a completed-window experimental candidate or Unavailable. A missing main
 reading can coexist with a secondary candidate; that does not certify the

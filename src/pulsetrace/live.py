@@ -276,8 +276,10 @@ def preview_frame(bgr, points, state, now, background=None):
 
 def webcam(tracker, output, *, device=0, sampling='fractional', method='pos', consensus='patch',
            window_policy='continuous', seconds=None, preview=True, agreement_policy='flag', background_roi=None,
-           tracking_diagnostics=False,min_peak_fraction=.35,face_skin_diagnostic=False):
+           tracking_diagnostics=False,min_peak_fraction=.35,face_skin_diagnostic=False,capture_size=(640,480)):
     from .capture import CameraSession
+    from .capture import validate_capture_size
+    capture_size=validate_capture_size(capture_size)
 
     if seconds is not None and (not np.isfinite(seconds) or seconds <= 0):
         raise ValueError('seconds must be positive and finite')
@@ -293,6 +295,9 @@ def webcam(tracker, output, *, device=0, sampling='fractional', method='pos', co
             rgb_samples_saved=True, samples_file='samples.jsonl',
             capture_pipeline='independent_latest_frame', capture_timing_version=1,
             timing='Independent acquisition; monotonic frame-read completion times, not camera exposure timestamps')
+    metadata['capture_resolution']=dict(requested=None if capture_size is None else list(capture_size),
+        fallback='Aspect-preserving downscale before tracking/sampling; never upscale',
+        timing='Original read-completion timestamps retained; sampling work includes resizing')
     if sampler.background_roi is not None:
         metadata['background_reference']=dict(roi=list(sampler.background_roi),coordinates='normalized XYWH',
             face_exclusion='whole ROI rejected on overlap with 10%-padded landmark bounds',
@@ -312,7 +317,7 @@ def webcam(tracker, output, *, device=0, sampling='fractional', method='pos', co
             tracking_log.write(json.dumps(dict(type='tracking_session',**metadata['tracking_diagnostics'],frames_saved=False))+'\n')
             tracking_log.flush()
         try:
-            with CameraSession(tracker, sampler, device=device) as camera:
+            with CameraSession(tracker, sampler, device=device,capture_size=capture_size) as camera:
                 try:
                     while seconds is None or time.monotonic()-camera.started < seconds:
                         try:

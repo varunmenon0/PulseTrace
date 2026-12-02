@@ -20,6 +20,7 @@ settings and results; see each protocol before comparing scores.
 
 - [Streaming prototype](STREAMING.md): branch-only replay engine and local webcam command.
 - [Larger-face camera comparison](FACE_SKIN_CAMERA.md): opt-in paired RGB capture, secondary preview, and exact diagnostic replay.
+- [Camera resolution](CAMERA_RESOLUTION.md): 640×480 default, aspect-preserving fallback, delivered/processed dimensions, and capture timing.
 - [Extraction experiments](EXTRACTION_EXPERIMENTS.md): fixed color-projection variants, paired synthetic results, and saved-session comparisons.
 - [Published pipeline review](PIPELINE_REVIEW.md): pinned source comparison with rPPG-Toolbox, pyVHR, and iPhys.
 - [Reference-source study](REFERENCE_SOURCES.md): waveform parity checks and matched-support POS/CHROM comparisons.

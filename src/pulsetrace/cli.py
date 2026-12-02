@@ -63,6 +63,10 @@ def main(argv=None):
     live = sub.add_parser('webcam', help='Estimate completed-window pulse from a local camera')
     live.add_argument('--model', type=Path, required=True)
     live.add_argument('--camera', type=int, default=0)
+    resolution=live.add_mutually_exclusive_group()
+    resolution.add_argument('--capture-size',nargs=2,type=int,default=(640,480),metavar=('WIDTH','HEIGHT'),
+                            help='Request capture size and limit processing dimensions (default: 640 480)')
+    resolution.add_argument('--native-resolution',action='store_true',help='Use camera-native dimensions without software downscaling')
     live.add_argument('--seconds', type=float, help='Stop after this many wall-clock seconds')
     live.add_argument('--no-preview', action='store_true', help='Console only; stop with Ctrl+C')
     live.add_argument('--background-roi',nargs=4,type=float,metavar=('X','Y','WIDTH','HEIGHT'),
@@ -93,6 +97,10 @@ def main(argv=None):
     saved.add_argument('--agreement-policy', choices=['off','flag'], default=None,
                        help='Default: restore archived policy; archives without a policy use off')
     args = parser.parse_args(argv)
+    if args.command=='webcam':
+        from .capture import validate_capture_size
+        try:args.capture_size=validate_capture_size(None if args.native_resolution else args.capture_size)
+        except ValueError as exc:parser.error(str(exc))
     if args.command=='webcam' and args.background_roi is not None:
         from .background import validate_roi
         try:validate_roi(args.background_roi)
@@ -135,7 +143,7 @@ def main(argv=None):
                 else:
                     summary = run_webcam(tracker, args.output, device=args.camera, seconds=args.seconds,
                                          preview=not args.no_preview,background_roi=args.background_roi,
-                                         tracking_diagnostics=args.tracking_diagnostics, **options)
+                                         tracking_diagnostics=args.tracking_diagnostics,capture_size=args.capture_size, **options)
             print(json.dumps(summary, indent=2))
             return 0 if summary['estimated_windows'] else 2
         if args.command == "segments":

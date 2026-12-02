@@ -7,14 +7,35 @@ import cv2
 import numpy as np
 
 
+def validate_capture_size(size):
+    if size is None:return None
+    try:values=tuple(size)
+    except TypeError as exc:raise ValueError('Capture size must be WIDTH HEIGHT positive integers') from exc
+    if len(values)!=2 or any(isinstance(v,(bool,np.bool_)) or not isinstance(v,(int,np.integer)) or v<1 for v in values):
+        raise ValueError('Capture size must be WIDTH HEIGHT positive integers')
+    return tuple(int(v) for v in values)
+
+
+def processing_frame(frame,size):
+    """Fit within the requested bounds, preserving aspect ratio; never upscale."""
+    if size is None:return frame
+    h,w=frame.shape[:2];scale=min(1.,size[0]/w,size[1]/h)
+    if scale==1:return frame
+    return cv2.resize(frame,(max(1,int(w*scale)),max(1,int(h*scale))),interpolation=cv2.INTER_AREA)
+
+
 class CameraSession:
     def __init__(self, tracker, sampler, *, device=0, queue_size=120,
-                 capture_factory=None, clock=time.monotonic):
+                 capture_factory=None, clock=time.monotonic,capture_size=None):
         if not isinstance(queue_size, int) or isinstance(queue_size, bool) or queue_size < 1:
             raise ValueError('Camera queue_size must be a positive integer')
         if not isinstance(device, int) or device < 0:
             raise ValueError('Camera index must be a nonnegative integer')
         self.tracker, self.sampler, self.device = tracker, sampler, device
+        self.capture_size=validate_capture_size(capture_size)
+        self.resolution_accepted=None
+        self.processing_shape=None
+        self.resized_frames=0
         self.capture_factory = capture_factory or cv2.VideoCapture
         self.clock = clock
         self.queue = queue.Queue(maxsize=queue_size)
@@ -54,6 +75,13 @@ class CameraSession:
             if not camera.isOpened():
                 raise OSError('Cannot open camera; check its index and camera permission')
             camera.set(cv2.CAP_PROP_BUFFERSIZE, 1)  # Best effort; backend may ignore it.
+            if self.capture_size is not None:
+                accepted={}
+                for name,prop,value in (('width',cv2.CAP_PROP_FRAME_WIDTH,self.capture_size[0]),
+                                        ('height',cv2.CAP_PROP_FRAME_HEIGHT,self.capture_size[1])):
+                    try:accepted[name]=bool(camera.set(prop,value))
+                    except Exception:accepted[name]=False
+                with self.lock:self.resolution_accepted=accepted
             try:
                 fps = float(camera.get(cv2.CAP_PROP_FPS))
                 with self.lock:
@@ -108,6 +136,7 @@ class CameraSession:
                 self.capture_done.set()
 
     def _sample(self):
+        previous_raw_shape=None
         try:
             while not self.stop.is_set():
                 try:
@@ -117,10 +146,17 @@ class CameraSession:
                         break
                     continue
                 began = time.perf_counter()
+                raw_shape=frame.shape
+                frame=processing_frame(frame,self.capture_size)
                 points = self.tracker.detect(frame, timestamp)
                 sample = self.sampler.sample(frame, points, timestamp)
+                if previous_raw_shape is not None and raw_shape!=previous_raw_shape:
+                    sample.reset_reason='camera_format_change'
+                previous_raw_shape=raw_shape
                 finished = time.perf_counter()
                 with self.lock:
+                    self.processing_shape=list(frame.shape)
+                    self.resized_frames+=raw_shape!=frame.shape
                     self.preview = (frame, points, timestamp, sample.background)
                     self.frames += 1
                     wait, work, age = began-completed, finished-began, finished-completed
@@ -157,6 +193,9 @@ class CameraSession:
                 pending_unsampled_frames=self.frame_queue.qsize(), reported_camera_fps=self.reported_fps,
                 observed_read_fps=(self.captured_frames-1)/span if span is not None and span > 0 else None,
                 backend=self.backend, latest_frame_shape=self.frame_shape,
+                requested_capture_size=None if self.capture_size is None else list(self.capture_size),
+                resolution_request_accepted=self.resolution_accepted,
+                latest_processing_frame_shape=self.processing_shape,software_resized_frames=self.resized_frames,
                 mean_read_interval_s=mean(self.read_interval_total,self.captured_frames-1),
                 max_read_interval_s=self.read_interval_max,
                 mean_sampling_queue_wait_s=mean(self.queue_wait_total,self.frames),
