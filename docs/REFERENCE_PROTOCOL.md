@@ -4,6 +4,11 @@ PulseTrace's existing UBFC scores compare stored device BPM labels. The contact
 waveform audit is exploratory and has not replaced those labels. Subject 14's
 large device/waveform disagreement remains unresolved.
 
+The [contact-beat and withholding study](REFERENCE_VALIDITY.md) adds a separate
+automatic reference audit on the five recovery recordings. It preserves
+device-label scores and does not replace reviewed annotations or verified clock
+mapping.
+
 ## Primary-source findings
 
 The [official UBFC page](https://sites.google.com/view/ybenezeth/ubfcrppg) describes

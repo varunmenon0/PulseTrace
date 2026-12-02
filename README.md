@@ -167,6 +167,10 @@ larger skin-region POS, and fixed-input filtering experiments. The
 [recovery benchmark](docs/RECOVERY_RESULTS.md) reports their results and exact
 reproduction steps. These candidates have not passed the promotion gates.
 
+The [contact-reference and withholding study](docs/REFERENCE_VALIDITY.md) adds
+automatic beat checks and optional safeguards, including their remaining failure
+cases. It preserves the original evaluation and live defaults.
+
 ```bash
 pytest -q
 pulsetrace demo --bpm 96 --seconds 20 --method green --output outputs/green-demo

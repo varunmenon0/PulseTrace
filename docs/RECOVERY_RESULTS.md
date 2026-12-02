@@ -1,5 +1,9 @@
 # Recovery benchmark and filtering study
 
+The follow-up [contact-reference and withholding study](REFERENCE_VALIDITY.md)
+implements an independent automatic beat audit and protected estimation API.
+Its results supplement the original experiment below.
+
 December 1, 2026. Implemented on `codex/rppg-recovery`, branched from
 `de32990`; no merge or live-default change. The experiment improves estimate
 availability on public videos, but it does not establish a working accuracy fix
