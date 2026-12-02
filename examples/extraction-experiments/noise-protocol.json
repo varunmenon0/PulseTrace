@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "frozen_on": "2026-12-02",
+  "purpose": "Optional white-noise null screen, not pulse validation or general noise rejection",
+  "source_policy": "Retain existing raw POS/neural candidates, protected decisions, frames, filters and motion exclusions; compare existing protected versus additional screen",
+  "projection": "G/mean(G) - R/mean(R); fixed, independent of camera candidate and reference BPM",
+  "statistic": "Fraction of 40-200 BPM Welch power within +/-0.15 Hz of supplied candidate",
+  "null": "99 joint RGB temporal permutations, seed 1009, each using same linear detrend, order-4 zero-phase 40-200 bandpass, 1s edge trim and Welch settings. Null statistic maximizes the same fraction over every in-band frequency to account for frequency search.",
+  "p_value": "(1 + number of null maxima >= observed statistic) / 100; retain only p <= 0.01",
+  "limits": "Exchangeability/white-noise null only. Colored noise, motion and localized light can remain significant. Never interpret significance as physiological pulse or retune to expected subject rate.",
+  "evaluation": "All 115 existing quantized controls and all 49 public windows; independent-reference denominators and abstentions unchanged. Add 4 no-pulse correlated-noise controls: AR(1) coefficients 0.9 and 0.99 with seeds 1009 and 1013. Report raw and protected-plus-screen counts, correct readings lost, and false controls separately.",
+  "fresh_cohort": "Untouched; no promotion or live-default change"
+}
