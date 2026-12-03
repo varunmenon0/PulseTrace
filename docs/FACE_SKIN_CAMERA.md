@@ -1,9 +1,13 @@
 # Larger-face camera comparison
 
 The `codex/rppg-recovery` branch can record a larger face-skin signal alongside
-the existing twelve patches. This is an opt-in diagnostic: it does not replace
+the existing twelve patches. By itself this is an opt-in diagnostic: it does not replace
 the main displayed estimate, choose whichever method looks plausible, change
 confidence defaults, or establish accuracy on your camera. Nothing is merged.
+
+To explicitly select this signal for the main reading instead, see
+[optional larger-face main mode](FACE_SKIN_PRIMARY.md). That separate option
+retains abstention checks and compares POS/green on the same larger-face region.
 
 ## Run a new recording
 

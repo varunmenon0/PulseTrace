@@ -56,13 +56,18 @@ class PulseStream:
     max_gap = .25
 
     def __init__(self, *, method="pos", consensus="patch", window_policy="continuous", max_samples=10000,
-                 agreement_policy='off', min_peak_fraction=.35):
+                 agreement_policy='off', min_peak_fraction=.35,primary_source='patches'):
         if method not in ('pos', 'green') or consensus not in ('patch', 'zone') or window_policy not in ('full', 'continuous'):
             raise ValueError("Unknown stream configuration")
         if not isinstance(max_samples, int) or isinstance(max_samples, bool) or max_samples < 2:
             raise ValueError("max_samples must be an integer >=2")
         if agreement_policy not in ('off','flag'):
             raise ValueError('Unknown agreement policy')
+        if primary_source not in ('patches','face-skin'):
+            raise ValueError('Unknown primary source')
+        if primary_source=='face-skin' and method!='pos':
+            raise ValueError('The face-skin primary source requires --method pos')
+        self.primary_source=primary_source
         self.method, self.consensus, self.window_policy = method, consensus, window_policy
         self.agreement_policy = agreement_policy
         if isinstance(min_peak_fraction,(bool,np.bool_)) or not np.isfinite(min_peak_fraction) or not 0<=min_peak_fraction<=1:
@@ -126,6 +131,8 @@ class PulseStream:
         self.samples.append(deepcopy(sample))
         self.face_available = sum(sample.pixels[n] > 0 and np.isfinite(sample.rgb[n]).all()
                                   and (sample.rgb[n] > 0).all() for n in REGIONS) >= 2
+        if self.primary_source=='face-skin':
+            self.face_available=self.face_available and sample.face_skin is not None and sample.face_skin['status']=='available'
         if not self.face_available:
             self.latest = None
         readings = []
@@ -135,20 +142,27 @@ class PulseStream:
                 consensus_policy=self.consensus, window_policy=self.window_policy, window_starts=[start],
                 include_diagnostics=True,min_peak_fraction=self.min_peak_fraction)
             row = report['windows'][0]
-            if any(s.face_skin is not None for s in self.samples):
+            if self.primary_source=='face-skin' or any(s.face_skin is not None for s in self.samples):
                 from .face_skin import compare_window
                 row['quality']['face_skin_pos']=compare_window(self.samples,row,
                     min_peak_fraction=self.min_peak_fraction,window_policy=self.window_policy)
                 self.face_skin_windows+=1
                 self.face_skin_candidates+=row['quality']['face_skin_pos']['bpm'] is not None
+                if self.primary_source=='face-skin' and self.agreement_policy=='flag':
+                    row['quality']['face_skin_green']=compare_window(self.samples,row,method='green',
+                        min_peak_fraction=self.min_peak_fraction,window_policy=self.window_policy)
             if self.agreement_policy == 'flag':
                 pos = row['methods']['pos']['twelve_patches']['regional_gate']['bpm_candidate']
                 green = row['methods']['green']['twelve_patches']['regional_gate']['bpm_candidate']
+                if self.primary_source=='face-skin':
+                    pos=row['quality']['face_skin_pos']['bpm']
+                    green=row['quality']['face_skin_green']['bpm']
                 check = method_agreement(green,pos)
                 row['quality']['method_agreement'] = dict(status=check['status'], difference_bpm=check['difference_bpm'],
                     policy='flag', tolerance_bpm=METHOD_AGREEMENT_TOLERANCE_BPM,
                     pos_bpm=pos, green_bpm=green, selected_method=self.method,
                     validation_status='Experimental presentation flag; agreement is not accuracy validation')
+                if self.primary_source=='face-skin':row['quality']['method_agreement']['source']='face-skin'
             decision = row['methods'][self.method]['twelve_patches']['regional_gate']
             bpm = decision['bpm_candidate']
             reason = None if bpm is not None else ('quality_exclusion' if sum(row['usable_regions'].values()) < 2
@@ -156,6 +170,14 @@ class PulseStream:
             chosen = [s.time for s in self.samples if start <= s.time < start+self.window_seconds]
             analysis_start = row.get('analysis_start_s', chosen[0] if chosen else None)
             analysis_end = row.get('analysis_end_s', chosen[-1] if chosen else None)
+            if self.primary_source=='face-skin':
+                row['quality']['primary_source']='face-skin'
+                row['quality']['patch_comparison']=dict(method=self.method,bpm=bpm,reason=reason,support=decision['support'])
+                skin=row['quality']['face_skin_pos']
+                bpm,reason=skin['bpm'],skin['reason']
+                decision=dict(support=['face_skin'] if bpm is not None else [])
+                analysis_start=skin.get('analysis_start_s',analysis_start)
+                analysis_end=skin.get('analysis_end_s',analysis_end)
             reading = Reading(self.session, start, start+self.window_seconds,
                 start+self.window_seconds+self.lookahead_seconds, t, analysis_start, analysis_end,
                 bpm, 'estimate' if bpm is not None else 'unavailable', reason, tuple(decision['support']),
@@ -187,8 +209,10 @@ class PulseStream:
             status = 'measuring'
         else:
             status = row.get('display_status', self.latest.status)
-        return dict(status=status, bpm=self.latest.bpm if status == 'estimate' else None,
+        result=dict(status=status, bpm=self.latest.bpm if status == 'estimate' else None,
                     session=self.session, buffered_samples=len(self.samples), resets=self.resets,
                     reset_reason=self.last_reset_reason,
                     next_available_at_s=None if self.next_start is None else self.next_start+12.5,
                     latest_window=row)
+        if self.primary_source=='face-skin':result['primary_source']='face-skin'
+        return result

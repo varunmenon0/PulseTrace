@@ -17,8 +17,9 @@ def sample_face_skin(bgr,points):
     return dict(status='available',reason=None,rgb=rgb,pixels=pixels)
 
 
-def compare_window(samples,row,*,min_peak_fraction=.35,window_policy='continuous'):
-    result=dict(method='face_skin_pos',status='unavailable',bpm=None,reason=None,
+def compare_window(samples,row,*,min_peak_fraction=.35,window_policy='continuous',method='pos'):
+    if method not in ('pos','green'):raise ValueError('Unknown face-skin method')
+    result=dict(method='face_skin_'+method,status='unavailable',bpm=None,reason=None,
         validation_status='Experimental spectral candidate; not independent pulse validation',
         min_peak_fraction=min_peak_fraction)
     if sum(row['usable_regions'].values())<2:return dict(result,reason='original_quality_exclusions')
@@ -31,7 +32,7 @@ def compare_window(samples,row,*,min_peak_fraction=.35,window_policy='continuous
     if any(s.face_skin is None or s.face_skin['status']!='available' for s in chosen):
         return dict(result,reason='missing_face_skin_samples')
     try:
-        pulse=analyze([s.time for s in chosen],[s.face_skin['rgb'] for s in chosen],method='pos',
+        pulse=analyze([s.time for s in chosen],[s.face_skin['rgb'] for s in chosen],method=method,
             min_seconds=10. if window_policy=='continuous' else 11.9,min_peak_fraction=min_peak_fraction)
     except ValueError as exc:return dict(result,reason='analysis_unavailable',detail=str(exc))
     return dict(result,status='candidate' if pulse.bpm is not None else 'unavailable',bpm=pulse.bpm,
