@@ -38,6 +38,10 @@ def configuration(engine):
                 threshold_status='Unvalidated engineering heuristics')
     if engine.min_peak_fraction!=.35:result['min_peak_fraction']=engine.min_peak_fraction
     if engine.primary_source!='patches':result['primary_source']=engine.primary_source
+    if engine.stability_policy != 'off':
+        from .live_stability import configuration as stability_configuration
+        result['stability_policy'] = engine.stability_policy
+        result['stability_configuration'] = stability_configuration()
     return result
 
 
@@ -89,18 +93,41 @@ def verify_batch(groups, readings, engine):
                     or reading.analysis_start_s != begin or reading.analysis_end_s != end):
                 raise ValueError('Streaming/batch estimates, support or intervals differ')
             checked += 1
-    return dict(passed=True, compared_windows=checked, unfinalized_batch_windows=pending,
+    result = dict(passed=True, compared_windows=checked, unfinalized_batch_windows=pending,
                 scope='Raw estimator decisions and selected support; presentation flags are separate',
                 note='Same tracked samples; parity is not physiological validation or a throughput benchmark')
+    if engine.stability_policy == 'flag':
+        from .live_stability import StabilityGuard, observed_rgb
+        for session, samples in groups.items():
+            guard = StabilityGuard(engine.max_samples)
+            actual = iter(r for r in readings if r.session == session)
+            reading = next(actual, None)
+            for sample in samples:
+                guard.push(sample.time, observed_rgb(sample))
+                while reading is not None and sample.time >= reading.observed_at_s:
+                    q = reading.to_dict()['quality']
+                    if engine.window_policy == 'continuous':
+                        a, b = q['selected_support_start_s'], q['selected_support_end_s']
+                    else:
+                        chosen = [s.time for s in samples if reading.start_s <= s.time < reading.end_s]
+                        a, b = (chosen[0], chosen[-1]) if chosen else (None, None)
+                    expected = guard.evaluate(reading.bpm, reading.start_s, reading.end_s, a, b,
+                        eligible=reading.bpm is not None and q.get('method_agreement', {}).get('status') != 'method_disagreement')
+                    if expected != q['live_stability']:
+                        raise ValueError('Causal replay of stability flags differs')
+                    reading = next(actual, None)
+        result['stability_causal_replay'] = True
+    return result
 
 
 def replay(video, tracker, output, *, sampling='fractional', method='pos', consensus='patch',
            window_policy='continuous', verify=False, synthetic=False, agreement_policy='off',min_peak_fraction=.35,face_skin_diagnostic=False,
-           primary_source='patches'):
+           primary_source='patches', stability_policy='off'):
     from .video import VideoReader
 
     engine = PulseStream(method=method, consensus=consensus, window_policy=window_policy,
-                         agreement_policy=agreement_policy,min_peak_fraction=min_peak_fraction,primary_source=primary_source)
+                         agreement_policy=agreement_policy,min_peak_fraction=min_peak_fraction,primary_source=primary_source,
+                         stability_policy=stability_policy)
     face_skin_diagnostic=face_skin_diagnostic or primary_source=='face-skin'
     sampler = FrameSampler(sampling=sampling,face_skin_diagnostic=face_skin_diagnostic)
     groups, readings = {}, []  # Populated only by the explicitly requested full-session audit.
@@ -151,7 +178,7 @@ def replay(video, tracker, output, *, sampling='fractional', method='pos', conse
 
 
 def replay_samples(source, output, *, method=None, consensus=None, window_policy=None, verify=False,
-                   agreement_policy=None,min_peak_fraction=None,primary_source=None):
+                   agreement_policy=None,min_peak_fraction=None,primary_source=None,stability_policy=None):
     """Reprocess archived measurements without a camera, face model, or expected BPM."""
     import hashlib
 
@@ -172,6 +199,10 @@ def replay_samples(source, output, *, method=None, consensus=None, window_policy
         if (agreement_policy is None and saved.get('agreement_policy') == 'flag'
                 and saved.get('agreement_tolerance_bpm') != METHOD_AGREEMENT_TOLERANCE_BPM):
             raise ValueError('Archived disagreement tolerance does not match this presentation policy')
+        if stability_policy is None and saved.get('stability_policy', 'off') != 'off':
+            from .live_stability import configuration as stability_configuration
+            if saved.get('stability_configuration') != stability_configuration():
+                raise ValueError('Archived stability settings do not match this policy version; select an explicit override')
         engine = PulseStream(method=method if method is not None else saved.get('method'),
                              consensus=consensus if consensus is not None else saved.get('consensus'),
                              window_policy=window_policy if window_policy is not None else saved.get('window_policy'),
@@ -179,7 +210,8 @@ def replay_samples(source, output, *, method=None, consensus=None, window_policy
                              agreement_policy=agreement_policy if agreement_policy is not None else
                                  saved.get('agreement_policy','off'),
                              min_peak_fraction=saved.get('min_peak_fraction',.35) if min_peak_fraction is None else min_peak_fraction,
-                             primary_source=saved.get('primary_source','patches') if primary_source is None else primary_source)
+                             primary_source=saved.get('primary_source','patches') if primary_source is None else primary_source,
+                             stability_policy=saved.get('stability_policy','off') if stability_policy is None else stability_policy)
         if engine.primary_source=='face-skin' and not metadata.get('face_skin_diagnostic'):
             raise ValueError('Face-skin primary mode requires an archive recorded with larger-face samples')
         groups, readings = {}, []
@@ -250,9 +282,14 @@ def preview_frame(bgr, points, state, now, background=None):
         text(draw, 'BPM', (730, 285), 20, '#6E6E73')
     labels = dict(measuring='Gathering clean video', waiting_for_face='Position one face in view',
                   capture_stalled='Camera paused · reading cleared', estimate='Completed-window estimate',
-                  unavailable='Estimate unavailable this window', uncertain='Uncertain · methods disagree')
+                  unavailable='Estimate unavailable this window', uncertain='Uncertain · methods disagree',
+                  stabilizing='Waiting for steady light')
     row = state['latest_window']
     unavailable_detail=None
+    if state['status']=='uncertain' and row is not None:
+        labels['uncertain'] = dict(image_unstable='Light changed during this window',
+            stability_initializing='Establishing a stable reading',
+            temporal_deviation='Rate change needs another window').get(row.get('unavailable_reason'),labels['uncertain'])
     if state['status']=='unavailable' and row is not None:
         if row.get('unavailable_reason')=='quality_exclusion':
             labels['unavailable']='Tracking changes interrupted this window'
@@ -308,7 +345,8 @@ def preview_frame(bgr, points, state, now, background=None):
 
 def webcam(tracker, output, *, device=0, sampling='fractional', method='pos', consensus='patch',
            window_policy='continuous', seconds=None, preview=True, agreement_policy='flag', background_roi=None,
-           tracking_diagnostics=False,min_peak_fraction=.35,face_skin_diagnostic=False,capture_size=(640,480),primary_source='patches'):
+           tracking_diagnostics=False,min_peak_fraction=.35,face_skin_diagnostic=False,capture_size=(640,480),primary_source='patches',
+           stability_policy='off'):
     from .capture import CameraSession
     from .capture import validate_capture_size
     capture_size=validate_capture_size(capture_size)
@@ -316,7 +354,8 @@ def webcam(tracker, output, *, device=0, sampling='fractional', method='pos', co
     if seconds is not None and (not np.isfinite(seconds) or seconds <= 0):
         raise ValueError('seconds must be positive and finite')
     engine = PulseStream(method=method, consensus=consensus, window_policy=window_policy,
-                         agreement_policy=agreement_policy,min_peak_fraction=min_peak_fraction,primary_source=primary_source)
+                         agreement_policy=agreement_policy,min_peak_fraction=min_peak_fraction,primary_source=primary_source,
+                         stability_policy=stability_policy)
     face_skin_diagnostic=face_skin_diagnostic or primary_source=='face-skin'
     sampler = FrameSampler(sampling=sampling,background_roi=background_roi,tracking_diagnostics=tracking_diagnostics,
                            face_skin_diagnostic=face_skin_diagnostic)

@@ -71,6 +71,9 @@ synthetic signals separately: constant rates spanning the analysis band, ramps,
 steps, transient wrong candidates, startup color ramps, lighting changes,
 near-rail means, gaps, and pulse-absent controls. Report acquisition/reacquisition
 delay and lost correct candidates as well as false displays.
+The pulse-absent controls include flat RGB and a pulse-like periodic lighting
+driver; the latter deliberately has the same RGB as the clean fixture. This
+checks the fundamental source ambiguity rather than inventing discrimination.
 
 Replay all three latest off/on/off recordings and earlier larger-face archives
 as development data. Preserve every raw measurement and report availability and

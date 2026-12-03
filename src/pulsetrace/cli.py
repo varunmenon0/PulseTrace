@@ -87,6 +87,8 @@ def main(argv=None):
         cmd.add_argument('--output', type=Path, default=Path('outputs')/folder)
         cmd.add_argument('--agreement-policy', choices=['off','flag'], default='flag',
                          help='Flag conflicting POS/green votes as uncertain; experimental, not validated confidence')
+        cmd.add_argument('--stability-policy', choices=['off','flag'], default='off',
+                         help='Experimental raw-RGB and temporal flags; requires --primary-source face-skin')
     saved = sub.add_parser('replay-samples', help='Reprocess saved RGB/geometry samples without a camera')
     saved.add_argument('samples', type=Path)
     saved.add_argument('--primary-source',choices=['patches','face-skin'],default=None,
@@ -100,9 +102,13 @@ def main(argv=None):
     saved.add_argument('--verify-batch', action='store_true')
     saved.add_argument('--agreement-policy', choices=['off','flag'], default=None,
                        help='Default: restore archived policy; archives without a policy use off')
+    saved.add_argument('--stability-policy', choices=['off','flag'], default=None,
+                       help='Restore archived policy unless overridden; flag requires face-skin primary source')
     args = parser.parse_args(argv)
     if args.command in ('webcam','replay','replay-samples') and args.primary_source=='face-skin' and args.method=='green':
         parser.error('The face-skin primary source requires --method pos')
+    if args.command in ('webcam','replay','replay-samples') and args.stability_policy=='flag' and args.primary_source=='patches':
+        parser.error('The stability policy requires --primary-source face-skin')
     if args.command=='webcam':
         from .capture import validate_capture_size
         try:args.capture_size=validate_capture_size(None if args.native_resolution else args.capture_size)
@@ -126,7 +132,8 @@ def main(argv=None):
             from .live import replay_samples
             summary = replay_samples(args.samples, args.output, method=args.method, consensus=args.consensus,
                                      window_policy=args.window_policy, verify=args.verify_batch,
-                                     agreement_policy=args.agreement_policy,min_peak_fraction=args.min_peak_fraction,primary_source=args.primary_source)
+                                     agreement_policy=args.agreement_policy,min_peak_fraction=args.min_peak_fraction,primary_source=args.primary_source,
+                                     stability_policy=args.stability_policy)
             print(json.dumps(summary, indent=2))
             return 0 if summary['estimated_windows'] else 2
         if args.command in ('replay', 'webcam'):
@@ -134,7 +141,8 @@ def main(argv=None):
             from .live import replay as run_replay, webcam as run_webcam
             options = dict(sampling=args.sampling, method=args.method, consensus=args.consensus,
                            window_policy=args.window_policy, agreement_policy=args.agreement_policy,
-                           min_peak_fraction=args.min_peak_fraction,face_skin_diagnostic=args.face_skin_diagnostic,primary_source=args.primary_source)
+                           min_peak_fraction=args.min_peak_fraction,face_skin_diagnostic=args.face_skin_diagnostic,primary_source=args.primary_source,
+                           stability_policy=args.stability_policy)
             synthetic = args.command == 'replay' and args.fixture_profile is not None
             if synthetic:
                 from .controlled import ControlledTracker

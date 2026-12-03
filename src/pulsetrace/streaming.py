@@ -35,8 +35,14 @@ class Reading:
         result = asdict(self)
         result['quality'] = json.loads(result.pop('quality_json'))
         check = result['quality'].get('method_agreement')
-        if check is not None:
-            withheld = self.status == 'estimate' and check['status'] == 'method_disagreement'
+        stability = result['quality'].get('live_stability')
+        if check is not None or stability is not None:
+            reasons = []
+            if stability is not None and stability['withheld']:
+                reasons.append(stability['reason'])
+            if check is not None and check['status'] == 'method_disagreement':
+                reasons.append('method_disagreement')
+            withheld = self.status == 'estimate' and bool(reasons)
             result['raw_bpm'] = self.bpm
             result['raw_status'] = self.status
             result['raw_unavailable_reason'] = self.unavailable_reason
@@ -45,7 +51,9 @@ class Reading:
             result['status'] = result['display_status']
             result['bpm'] = result['display_bpm']
             if withheld:
-                result['unavailable_reason'] = 'method_disagreement'
+                result['unavailable_reason'] = reasons[0]
+            if stability is not None:
+                result['withheld_reasons'] = reasons if withheld else []
         return {"type": "window", **result}
 
 
@@ -56,7 +64,7 @@ class PulseStream:
     max_gap = .25
 
     def __init__(self, *, method="pos", consensus="patch", window_policy="continuous", max_samples=10000,
-                 agreement_policy='off', min_peak_fraction=.35,primary_source='patches'):
+                 agreement_policy='off', min_peak_fraction=.35,primary_source='patches', stability_policy='off'):
         if method not in ('pos', 'green') or consensus not in ('patch', 'zone') or window_policy not in ('full', 'continuous'):
             raise ValueError("Unknown stream configuration")
         if not isinstance(max_samples, int) or isinstance(max_samples, bool) or max_samples < 2:
@@ -67,6 +75,13 @@ class PulseStream:
             raise ValueError('Unknown primary source')
         if primary_source=='face-skin' and method!='pos':
             raise ValueError('The face-skin primary source requires --method pos')
+        if stability_policy not in ('off', 'flag'):
+            raise ValueError('Unknown stability policy')
+        if stability_policy == 'flag' and primary_source != 'face-skin':
+            raise ValueError('The stability policy requires --primary-source face-skin')
+        self.stability_policy = stability_policy
+        from .live_stability import StabilityGuard
+        self.stability = StabilityGuard(max_samples) if stability_policy == 'flag' else None
         self.primary_source=primary_source
         self.method, self.consensus, self.window_policy = method, consensus, window_policy
         self.agreement_policy = agreement_policy
@@ -98,6 +113,9 @@ class PulseStream:
         self.resets += 1
         self.last_reset_reason = reason
         self.face_available = False
+        if self.stability is not None:
+            from .live_stability import StabilityGuard
+            self.stability = StabilityGuard(self.max_samples)
 
     @property
     def next_start(self):
@@ -133,6 +151,11 @@ class PulseStream:
                                   and (sample.rgb[n] > 0).all() for n in REGIONS) >= 2
         if self.primary_source=='face-skin':
             self.face_available=self.face_available and sample.face_skin is not None and sample.face_skin['status']=='available'
+        if self.stability is not None:
+            from .live_stability import observed_rgb
+            self.stability.push(t, observed_rgb(sample))
+            if not self.stability.image.stable:
+                self.latest = None
         if not self.face_available:
             self.latest = None
         readings = []
@@ -178,6 +201,16 @@ class PulseStream:
                 decision=dict(support=['face_skin'] if bpm is not None else [])
                 analysis_start=skin.get('analysis_start_s',analysis_start)
                 analysis_end=skin.get('analysis_end_s',analysis_end)
+            if self.stability is not None:
+                check = row['quality'].get('method_agreement', {})
+                eligible = bpm is not None and check.get('status') != 'method_disagreement'
+                if self.window_policy == 'continuous':
+                    a = row['quality'].get('selected_support_start_s')
+                    b = row['quality'].get('selected_support_end_s')
+                else:
+                    a, b = (chosen[0], chosen[-1]) if chosen else (None, None)
+                row['quality']['live_stability'] = self.stability.evaluate(
+                    bpm, start, start+self.window_seconds, a, b, eligible=eligible)
             reading = Reading(self.session, start, start+self.window_seconds,
                 start+self.window_seconds+self.lookahead_seconds, t, analysis_start, analysis_end,
                 bpm, 'estimate' if bpm is not None else 'unavailable', reason, tuple(decision['support']),
@@ -205,6 +238,8 @@ class PulseStream:
             status = 'capture_stalled'
         elif not self.face_available:
             status = 'waiting_for_face'
+        elif self.stability is not None and not self.stability.image.stable:
+            status = 'stabilizing'
         elif self.latest is None:
             status = 'measuring'
         else:
@@ -215,4 +250,6 @@ class PulseStream:
                     next_available_at_s=None if self.next_start is None else self.next_start+12.5,
                     latest_window=row)
         if self.primary_source=='face-skin':result['primary_source']='face-skin'
+        if self.stability is not None:
+            result['stability_policy'] = 'flag'
         return result

@@ -7,7 +7,7 @@
   "photometry": {"bin_seconds": 0.5, "completed_bins": 4, "max_relative_range": 0.05, "luma_min": 5, "luma_max": 250},
   "temporal": {"history_limit": 5, "history_seconds": 60, "stale_seconds": 24, "floor_bpm": 10, "mad_factor": 4.4478, "confirmation_windows": 2, "evidence_seconds": 12},
   "synthetic_rates_bpm": [48, 84, 126, 174],
-  "synthetic_cases": ["constant", "startup_ramp", "illumination_step", "low_rail", "high_rail", "no_pulse", "pulse_ramp", "pulse_step"],
+  "synthetic_cases": ["constant", "startup_ramp", "illumination_step", "low_rail", "high_rail", "no_pulse", "lighting_only", "pulse_ramp", "pulse_step"],
   "candidate_cases": ["isolated_spike", "sustained_up", "sustained_down", "rapid_ramp", "bad_start", "missing", "stale", "face_loss"],
   "natural_archives": ["lighting-comparison-2/a1", "lighting-comparison-2/b", "lighting-comparison-2/a2", "webcam-face-skin-1", "webcam-face-skin-640-1", "webcam-face-primary-640-1", "webcam-noise-diagnostic-1", "webcam-lighting-1"],
   "reference_use": "No human BPM inputs; natural archives are development diagnostics without synchronized window truth",
