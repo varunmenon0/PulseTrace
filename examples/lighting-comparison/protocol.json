@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "purpose": "Within-person flashlight off/on/off acquisition comparison; no estimator tuning or accuracy claim",
+  "conditions": [{"id": "a1", "flashlight": "off"}, {"id": "b", "flashlight": "on"}, {"id": "a2", "flashlight": "off"}],
+  "seconds_per_condition": 60,
+  "setup": "Camera, face position, room lights, screen brightness, background rectangle and flashlight placement remain fixed. Use a steady flashlight beam for B, preferably bounced off a wall. Change flashlight state only between recordings. Describe where the beam lands; a face-only light need not appear in the background reference.",
+  "capture": {"size": [640, 480], "primary_source": "face-skin", "method": "pos", "consensus": "patch", "sampling": "fractional", "window_policy": "continuous", "agreement_policy": "flag", "min_peak_fraction": 0.35, "background_roi": [0.02, 0.02, 0.12, 0.12], "tracking_diagnostics": true},
+  "analysis": "Replay every finalized window. Compare the face and background on identical original selected raw samples, preserving resampling, filters, motion exclusions and missing-reference abstention. Report displayed/uncertain/unavailable windows, POS-only versus POS/green agreement, background overlap, tracking observations and capture timing separately for A1/B/A2. Retain every abstention and denominator.",
+  "reference": "Optional manually reported average for each run is descriptive only. It is not supplied to any estimator and does not yield per-window accuracy scores.",
+  "validity": "Record all three conditions freshly. Require matching algorithms, code provenance, requested and delivered dimensions, and diagnostic configuration. Reject early-stopped or missing runs. No reuse of an earlier favorable recording, choosing a method by expected BPM, or automatic live promotion.",
+  "limitations": "Separate acquisitions cannot be matched frame by frame. A-B-A reduces some order ambiguity but is not randomized, blinded or a physiological validation study. Startup exposure adaptation, natural pulse changes, time drift, device processing and different lighting on face/background remain confounders. Spectral overlap is an ambiguity flag, not a lighting diagnosis; no overlap is not proof of a pulse. The fresh public cohort stays untouched."
+}

@@ -11,6 +11,7 @@ from audit_stream_session import canonical_windows
 from pulsetrace.live import replay_samples
 from pulsetrace.lighting import build_reference, screen_candidate
 from pulsetrace.sample_archive import SampleReader, provenance
+from pulsetrace.signal import prepare_series
 
 
 def run(source,events,output):
@@ -28,16 +29,32 @@ def run(source,events,output):
     t=np.array([s.time for s in samples]);rows=[]
     for window in windows:
         start,end=window['analysis_start_s'],window['analysis_end_s']
-        selected=[] if start is None else [s for s,keep in zip(samples,(t>=start)&(t<=end)) if keep]
+        quality=window.get('quality',{})
+        # A resampled endpoint can precede the final raw sample used for interpolation.
+        # Reuse the original selected raw interval, not that processed endpoint.
+        paired_start=quality.get('selected_support_start_s',start)
+        paired_end=quality.get('selected_support_end_s',end)
+        selected=[] if paired_start is None else [s for s,keep in zip(samples,(t>=paired_start)&(t<=paired_end)) if keep]
         counts=Counter('not_recorded' if s.background is None else
                        s.background['reason'] or 'available' for s in selected)
         bg=None
         if selected and counts.get('available')==len(selected):
             bg=np.array([s.background['rgb'] for s in selected])
         reference=build_reference([s.time for s in selected],bg)
+        grid_verified=False
+        if quality.get('primary_source')=='face-skin' and reference.status=='available' and all(
+                s.face_skin is not None and s.face_skin['status']=='available' for s in selected):
+            times=[s.time for s in selected]
+            face_grid=prepare_series(times,[s.face_skin['rgb'] for s in selected])[0]
+            background_grid=prepare_series(times,bg)[0]
+            if not np.array_equal(face_grid,background_grid):
+                raise ValueError('Face/background resampled supports differ; audit stopped')
+            grid_verified=True
         decision=screen_candidate(window['bpm'],reference)
         rows.append(dict(start_s=window['start_s'],end_s=window['end_s'],
             analysis_start_s=start,analysis_end_s=end,session=window['session'],
+            selected_support_start_s=paired_start,selected_support_end_s=paired_end,
+            selected_samples=len(selected),background_analysis_grid_verified=grid_verified,
             original_status=window['status'],original_bpm=window['bpm'],
             raw_bpm=window.get('raw_bpm',window['bpm']),
             background_sample_status_counts=dict(counts),reference_status=reference.status,

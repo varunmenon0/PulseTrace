@@ -123,6 +123,38 @@ def test_cli_rejects_invalid_background_roi_before_loading_tracker(monkeypatch):
     with pytest.raises(SystemExit):main(['webcam','--model','missing.task','--background-roi','.9','0','.2','.2'])
 
 
+@pytest.mark.parametrize('background_state',['complete','missing_final','dark'])
+def test_face_primary_audit_uses_final_raw_sample_beyond_resampled_endpoint(audit,tmp_path,background_state):
+    from dataclasses import replace
+    from test_face_skin_live import paired_samples,CONFIG
+    from pulsetrace.streaming import PulseStream
+    from pulsetrace.live import configuration
+    engine=PulseStream(primary_source='face-skin',agreement_policy='flag');readings=[]
+    source=tmp_path/'capture/samples.jsonl';events=source.with_name('stream.jsonl')
+    meta=dict(configuration=configuration(engine),face_skin_diagnostic=CONFIG,
+              background_reference=dict(roi=[0,0,.2,.2]))
+    with SampleWriter(source,meta) as writer:
+        for i,sample in enumerate(paired_samples()):
+            if i==359:sample=replace(sample,time=11.98)
+            sample.background=dict(status='available',reason=None,rgb=np.full(3,100.),pixels=400,bounds=[0,0,20,20])
+            if background_state=='dark':sample.background['rgb'][:]=0
+            if i==359 and background_state=='missing_final':
+                sample.background.update(status='unavailable',reason='face_not_tracked',pixels=0,rgb=np.full(3,np.nan))
+            writer.write(sample);readings.extend(engine.push(sample))
+    events.write_text(''.join(json.dumps(r.to_dict())+'\n' for r in readings))
+    assert readings[0].analysis_end_s<11.98
+    result=audit.run(source,events,tmp_path/'audit')['windows'][0]
+    assert result['selected_support_end_s']==11.98 and result['selected_samples']==360
+    if background_state=='missing_final':
+        assert result['screen']['status']=='reference_unavailable'
+        assert result['background_sample_status_counts']['face_not_tracked']==1
+    elif background_state=='dark':
+        assert result['screen']['status']=='reference_unavailable'
+        assert result['background_analysis_grid_verified'] is False
+    else:
+        assert result['background_analysis_grid_verified'] is True
+
+
 def test_webcam_cli_records_paired_reference_and_audits_missing_support_without_camera(tmp_path,monkeypatch,capsys,audit):
     import queue
     import threading
