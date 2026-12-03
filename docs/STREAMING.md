@@ -33,6 +33,12 @@ The command writes three local files under `outputs/webcam/`:
 - `samples.jsonl`: timestamped RGB means, sampled areas, geometry measurements,
   and reset markers for every sample consumed by the engine.
 
+On `codex/rppg-recovery`, `--primary-source face-skin --stability-policy flag`
+optionally adds raw-image and temporal consistency checks. This experiment
+withholds many otherwise available readings, preserves all raw candidates, and
+remains off by default. See the [research, results and usage](LIVE_STABILITY.md)
+before testing it. It does not establish a human pulse reference or correct BPM.
+
 Camera images and full facial landmark arrays are not saved. The files contain
 derived measurements, remain local, and are ignored by Git. Use `--output` to
 choose a fresh folder for each capture. Samples dropped by the camera handoff

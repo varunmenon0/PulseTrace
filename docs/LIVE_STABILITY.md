@@ -81,3 +81,122 @@ flag reasons. Manual session-average readings are contextual only, not aligned
 window truth; do not compute human MAE from them or choose settings to approach
 60 BPM. The fresh public cohort remains untouched. Independent synchronized
 pulse measurements are still needed to establish natural-video accuracy.
+
+## Measured development results
+
+The fixed design was committed as `ea696ed`; the implementation, including the
+explicit periodic-lighting negative control, as `d64249b` before evaluation.
+All 56 saved-video windows and 288 generated RGB windows retain exactly the same
+raw candidates, spectra, quality exclusions and selected intervals under off
+and flag. Seven eligible natural archives also passed the independent
+same-sample batch check and chronological replay of the presentation flags. One
+listed older archive lacks larger-face RGB and is explicitly ineligible.
+
+| Saved development session | All windows | Off: displayed | Flag: displayed |
+|---|---:|---:|---:|
+| Latest A1, light off | 8 | 6 | 3 |
+| Latest B, light on | 8 | 6 | 3 |
+| Latest A2, light off | 8 | 6 | 1 |
+| Four earlier larger-face recordings combined | 32 | 20 | 8 |
+| Total | 56 | 38 | 15 |
+
+The 84.056 BPM first candidate in A2 is withheld for unstable image support,
+not because it differs from an expected heart rate. Its POS and green votes are
+still recorded. The latest three sessions' first displays occur at approximately
+39.5, 43.5 and 55.5 seconds. Startup and interrupted initialization cause most
+additional withholding; no latest-session window reaches the established-history
+deviation state. Thus these recordings exercise initialization, not a successful
+demonstration of temporal spike rejection on a person.
+
+As a diagnostic counterfactual, applying only the image check to the existing
+display decisions would retain 16/24 latest and 34/56 total windows. The combined
+policy retains 7/24 and 15/56 respectively. This separates the small startup
+effect from the much larger temporal-initialization cost. It is not a separately
+selectable or validated live mode. No natural-video error score is computed.
+
+| Generated RGB control, four rates per case | Windows | Off: displayed | Flag: displayed |
+|---|---:|---:|---:|
+| Constant pulse | 32 | 32 | 20 |
+| Four-second startup color ramp | 32 | 32 | 20 |
+| Lighting step at 24 seconds | 32 | 31 | 4 |
+| Mean near low digital rail | 32 | 32 | 0 |
+| Mean near high digital rail | 32 | 32 | 0 |
+| Flat, pulse absent | 32 | 0 | 0 |
+| Periodic lighting only, pulse absent | 32 | 32 | 20 |
+| Genuine rate ramp | 32 | 32 | 10 |
+| Genuine rate step | 32 | 31 | 11 |
+
+These are synthetic mean-color fixtures with known geometry, not physical camera
+tests. All scorable displayed candidates under both policies are within 5 BPM of
+their injected fixture reference. For steps, four mixed-rate transition windows
+have no stationary reference and remain in coverage counts: off has 28 scorable
+displays, flag has eight. Near-rail fixtures deliberately preserve a mathematically
+recoverable clean pulse; their rejection demonstrates a cost of the quality
+heuristic, not evidence that these synthetic estimates were wrong.
+
+Constant cases first display at 30.5 seconds. The illumination step delays the
+next display until 54.5 seconds. Rapid 48→174 and 174→48 BPM ramps over 60 seconds
+never initialize, while 84→126 and 126→84 ramps each retain 5/8 windows. This is a
+serious limitation of requiring a compact initial history. In separate candidate
+sequence controls, an isolated spike is flagged, sustained increases/decreases
+reacquire after 12 seconds of confirming evidence, and a bad initial candidate
+does not permanently anchor the history. Those sequence tests start from supplied
+synthetic candidates; they are not end-to-end human accuracy results.
+
+The periodic-lighting control still produces 20 false displays out of 32, exactly
+matching clean-signal availability. Temporal smoothness does not resolve source
+ambiguity. Broad history dispersion can also weaken later deviation flags. These
+results do not justify enabling this policy by default or claiming improved
+accuracy. A less costly initialization policy would require a new frozen
+experiment and a synchronized independent pulse reference, rather than selecting
+settings to match these personal sessions.
+
+Aggregate results are in `examples/live-stability/results.json`. Full local window
+diagnostics remain in ignored `outputs/live-stability-natural/summary.json` and
+`outputs/live-stability-synthetic/summary.json`. Recordings and RGB traces are not
+published.
+
+## Try the optional mode
+
+Run from the repository root on `codex/rppg-recovery`, with the existing Python
+environment and verified face model. Use a fresh output folder:
+
+```bash
+.venv/bin/pulsetrace webcam --model models/face_landmarker.task \
+  --primary-source face-skin --stability-policy flag --seconds 90 \
+  --output outputs/webcam-stability-1
+```
+
+Keep your face, camera and screen brightness fixed in steady diffuse light.
+Allow at least 30 seconds for initial history; weak or interrupted windows can
+delay a reading much longer. Press Q or Esc to stop. The preview clears rather
+than showing an old BPM during a flagged window. `raw_bpm` and all flag reasons
+remain in `stream.jsonl`; a dash is not a measured heart rate of zero. This
+command saves numeric RGB/geometry measurements, not camera video.
+
+Test on existing measurements without opening the camera:
+
+```bash
+.venv/bin/pulsetrace replay-samples outputs/lighting-comparison-2/a2/samples.jsonl \
+  --stability-policy flag --verify-batch --output outputs/stability-a2-replay
+```
+
+New archives restore the policy and exact version/settings automatically. Use
+`--stability-policy off` to compare the original behavior on the same saved
+samples. Old archives without a stability setting retain off. A changed saved
+policy configuration requires an explicit override rather than silent reuse.
+
+Reproduce the fixed comparisons without camera access:
+
+```bash
+.venv/bin/python scripts/evaluate_live_stability.py
+```
+
+`--synthetic-only` and `--natural-only` select subsets. Missing or ineligible
+private archives are explicitly reported, never replaced with generated inputs.
+
+Validation: editable installation succeeded; 519 tests passed and the optional
+model-backed integration test was skipped. Source and wheel builds passed,
+including explicit checks for the shipped policy module and source-package
+protocol/research/results. The command-line A2 replay passed raw batch parity
+and chronological flag replay. No camera was opened during these checks.
