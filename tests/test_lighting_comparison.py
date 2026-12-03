@@ -73,7 +73,7 @@ def test_capture_wrapper_forwards_the_fixed_settings_without_real_hardware(recor
     def webcam(tracker,output,**kwargs):options.append(kwargs);return {'fixture':True}
     monkeypatch.setattr(pulsetrace.tracking,'FaceTracker',Tracker)
     monkeypatch.setattr(pulsetrace.live,'webcam',webcam)
-    assert recorder.capture_session(tmp_path/'fixture.task',tmp_path/'a1',0)=={'fixture':True}
+    assert recorder.capture_in_process(tmp_path/'fixture.task',tmp_path/'a1',0)=={'fixture':True}
     assert options[0]==dict(device=0,seconds=60,preview=True,capture_size=(640,480),primary_source='face-skin',
         method='pos',consensus='patch',sampling='fractional',window_policy='continuous',agreement_policy='flag',
         min_peak_fraction=.35,background_roi=[.02,.02,.12,.12],tracking_diagnostics=True)
@@ -85,6 +85,106 @@ def test_cancel_before_first_run_leaves_no_capture(recorder,tmp_path):
     with pytest.raises(EOFError):recorder.record(model,folder,ask=cancelled,capture=lambda *a:pytest.fail('Camera must stay closed'))
     assert json.loads((folder/'comparison.json').read_text())['status']=='interrupted'
     assert not (folder/'a1').exists()
+
+
+def test_camera_worker_is_an_isolated_process_and_never_opens_preview_in_parent(recorder,tmp_path,monkeypatch):
+    from types import SimpleNamespace
+    out=tmp_path/'run with spaces';seen=[]
+    def worker(command,**kwargs):
+        seen.append((command,kwargs));out.mkdir();(out/'stream-summary.json').write_text('{"interrupted": false}')
+        return SimpleNamespace(returncode=0)
+    monkeypatch.setattr(recorder.subprocess,'run',worker)
+    monkeypatch.setattr(recorder,'capture_in_process',lambda *a:pytest.fail('Parent must never own the preview'))
+    assert recorder.capture_session(tmp_path/'model with spaces.task',out,1)=={'interrupted':False}
+    command,options=seen[0]
+    assert command[0]==recorder.sys.executable and '--capture-only' in command
+    assert command[command.index('--output')+1]==str(out.resolve())
+    assert command[command.index('--camera')+1]=='1'
+    assert options==dict(stdin=recorder.subprocess.DEVNULL,check=False,timeout=120)
+
+
+@pytest.mark.parametrize('problem',['exit','timeout','no_summary'])
+def test_failed_worker_preserves_its_files_and_does_not_claim_completion(recorder,tmp_path,monkeypatch,problem):
+    from types import SimpleNamespace
+    out=tmp_path/'capture'
+    def worker(command,**kwargs):
+        out.mkdir();(out/'keep.txt').write_text('saved data')
+        if problem=='timeout':raise recorder.subprocess.TimeoutExpired(command,120)
+        return SimpleNamespace(returncode=-9 if problem=='exit' else 0)
+    monkeypatch.setattr(recorder.subprocess,'run',worker)
+    with pytest.raises(OSError):recorder.capture_session(tmp_path/'model.task',out,0)
+    assert (out/'keep.txt').read_text()=='saved data'
+
+
+def test_real_subprocess_handoff_without_camera_or_preview(recorder,tmp_path,monkeypatch):
+    worker=tmp_path/'worker with spaces.py'
+    worker.write_text('import json,os,sys\nfrom pathlib import Path\np=Path(sys.argv[sys.argv.index("--output")+1]);p.mkdir()\n(p/"stream-summary.json").write_text(json.dumps({"pid":os.getpid(),"stdin":sys.stdin.read()}))\n')
+    monkeypatch.setattr(recorder,'__file__',str(worker))
+    result=recorder.capture_session(tmp_path/'model.task',tmp_path/'child',0)
+    import os
+    assert result['pid']!=os.getpid() and result['stdin']==''
+
+
+def resumable_fixture(recorder,tmp_path):
+    import hashlib
+    model=tmp_path/'fixture.task';model.write_bytes(b'fixture');root=tmp_path/'comparison';root.mkdir()
+    protocol=json.loads(recorder.PROTOCOL.read_text());folder=root/'a1'
+    meta=dict(mode='webcam',synthetic=False,sampling='fractional',configuration=configuration(PulseStream(primary_source='face-skin',agreement_policy='flag')),
+        capture_resolution=dict(requested=[640,480]),face_skin_diagnostic=dict(CONFIG,use='primary'),
+        background_reference=dict(roi=[.02,.02,.12,.12]),tracking_diagnostics=dict(file='tracking.jsonl'))
+    with SampleWriter(folder/'samples.jsonl',meta) as writer:
+        sample=next(paired_samples());sample.time=59.9
+        sample.background=dict(status='available',reason=None,rgb=np.full(3,100.),pixels=400,bounds=[0,0,20,20])
+        writer.write(sample)
+    (folder/'tracking.jsonl').write_text('fixture numeric observations\n')
+    digest=lambda p:hashlib.sha256(p.read_bytes()).hexdigest()
+    summary=dict(type='summary',mode='webcam',interrupted=False,saved_samples=1,finalized_windows=0,
+        tracking_diagnostics=dict(samples_sha256=digest(folder/'samples.jsonl'),log_sha256=digest(folder/'tracking.jsonl')),
+        capture_timing=dict(latest_frame_shape=[480,640,3],latest_processing_frame_shape=[480,640,3]))
+    (folder/'stream-summary.json').write_text(json.dumps(summary))
+    (folder/'stream.jsonl').write_text(json.dumps(summary)+'\n')
+    manifest=dict(version=1,status='recording',created_utc='fixture',protocol=protocol,
+        protocol_sha256=digest(recorder.PROTOCOL),model_sha256=digest(model),camera=0,recorder_sha256='original recorder',
+        flashlight_placement='face',conditions=[dict(id='a1',flashlight='off',status='complete',sample_archive_sha256=digest(folder/'samples.jsonl')),
+            dict(id='b',flashlight='on',status='pending'),dict(id='a2',flashlight='off',status='pending')])
+    recorder.save_manifest(root,manifest)
+    return model,root,manifest
+
+
+@pytest.mark.parametrize('journal_state',['complete','recording'])
+def test_resume_keeps_completed_recording_and_runs_only_remaining_conditions(recorder,tmp_path,journal_state):
+    model,root,manifest=resumable_fixture(recorder,tmp_path)
+    manifest['conditions'][0]['status']=journal_state
+    if journal_state=='recording':manifest['conditions'][0].pop('sample_archive_sha256')
+    recorder.save_manifest(root,manifest)
+    before={p.name:p.read_bytes() for p in (root/'a1').iterdir()};calls=[]
+    answers=iter(['60','','','',''])
+    def capture(model,out,camera):calls.append(out.name);return fake_capture(model,out,camera)
+    result=recorder.record(model,root,resume=True,ask=lambda prompt:next(answers),capture=capture)
+    assert calls==['b','a2'] and result['status']=='recorded'
+    assert {p.name:p.read_bytes() for p in (root/'a1').iterdir()}==before
+    assert result['conditions'][0]['manual_average_bpm']==60.
+    assert result['recorder_sha256']=='original recorder' and len(result['resumes'])==1
+
+
+@pytest.mark.parametrize('problem',['model','archive','tracking','partial','code','order'])
+def test_unsafe_resume_stops_before_any_recording_or_manifest_changes(recorder,tmp_path,problem):
+    model,root,manifest=resumable_fixture(recorder,tmp_path)
+    if problem=='model':model.write_bytes(b'changed')
+    elif problem=='archive':
+        p=root/'a1/samples.jsonl';p.write_text(p.read_text()+'\n')
+    elif problem=='tracking':(root/'a1/tracking.jsonl').write_text('changed')
+    elif problem=='partial':(root/'b').mkdir()
+    elif problem=='code':
+        p=root/'a1/samples.jsonl';rows=p.read_text().splitlines();header=json.loads(rows[0]);header['provenance']['versions']['pulsetrace']='changed'
+        rows[0]=json.dumps(header);p.write_text('\n'.join(rows)+'\n')
+        import hashlib
+        manifest['conditions'][0]['sample_archive_sha256']=hashlib.sha256(p.read_bytes()).hexdigest()
+    else:manifest['conditions'].reverse()
+    recorder.save_manifest(root,manifest);before=(root/'comparison.json').read_bytes()
+    with pytest.raises(ValueError):
+        recorder.record(model,root,resume=True,ask=lambda p:pytest.fail('Must reject before prompts'),capture=lambda *a:pytest.fail('Camera must stay closed'))
+    assert (root/'comparison.json').read_bytes()==before
 
 
 def comparison_fixture(recorder,tmp_path):

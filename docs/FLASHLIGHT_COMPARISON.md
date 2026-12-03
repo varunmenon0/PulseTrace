@@ -51,6 +51,45 @@ Expect three minutes of recording plus setup and analysis time. No video or
 camera images are saved; archives contain sampled RGB means, geometry and
 numeric tracking observations. Files stay local.
 
+Each preview runs in a separate Python process. That process exits before the
+controller asks for a Terminal response. A development macOS hang report showed
+the old single-process recorder waiting in `input` after a successfully saved
+capture. That is consistent with GUI event processing being paused during the
+Terminal prompt; [OpenCV documents the need to process HighGUI events](https://docs.opencv.org/4.x/d7/dfc/group__highgui.html).
+The controller now never opens the camera or preview itself. A worker failure or
+two-minute worker timeout stops the sequence and preserves saved files. Tests
+exercise real subprocess creation with a harmless worker; an actual native-camera
+retest remains a hardware check, not a claim established by these fixtures.
+
+## Recover a stopped comparison
+
+If a complete condition was saved before a timeout, and the original setup is
+still in place, continue the same comparison:
+
+```bash
+.venv/bin/python scripts/record_lighting_comparison.py \
+  --model models/face_landmarker.task --resume \
+  --output outputs/lighting-comparison-1
+```
+
+The command checks the original model and protocol, camera index, estimator
+provenance, complete sample/event summaries and tracking checksums before any
+new capture. It skips validated completed conditions, keeps their original files
+byte for byte, and asks for an optional missing manual reference in Terminal.
+Completed files can also recover a stale `recording` journal entry. Partial,
+modified, reordered or incompatible recordings are rejected before opening the
+camera. Resuming an already finished comparison is rejected as well.
+
+The manifest retains the original recorder hash and adds a timestamped resume
+entry. Reports identify legacy versus isolated capture processes and retain
+resume notes. The pause is an additional time/setup confound, so this is not an
+uninterrupted controlled trial. If you moved the camera or changed the setup,
+omit `--resume` and start all three runs in a new output folder instead. Existing
+data are never silently substituted from a different comparison.
+
+Analysis retries use a new numbered analysis folder rather than overwriting an
+earlier report. Original condition folders remain unchanged.
+
 ## Files and checks
 
 `comparison.json` records the frozen [protocol](../examples/lighting-comparison/protocol.json),
@@ -88,7 +127,7 @@ the processed endpoint. Synthetic archives also exercise the actual replay,
 lighting and tracking audit functions together. These are plumbing tests, not
 completed human flashlight trials.
 
-Validation: the full local suite passed 482 tests with one optional portrait-backed
+Validation: the full local suite passed 495 tests with one optional portrait-backed
 test skipped. Source and wheel builds passed. The corrected lighting utility also
 reproduces all eight exact-support background calculations from the preceding
 diagnostic recording, including the same three overlap observations.
