@@ -18,7 +18,7 @@ from test_streaming import samples
 def test_explicit_source_uses_skin_without_changing_patch_measurements(policy):
     data=list(paired_samples())
     original=PulseStream(window_policy=policy)
-    selected=PulseStream(primary_source='face-skin',window_policy=policy,agreement_policy='flag')
+    selected=PulseStream(primary_source='face-skin',window_policy=policy,agreement_policy='flag',comparison_diagnostics=True)
     baseline=[r for s in data for r in original.push(s)]
     actual=[r for s in data for r in selected.push(s)]
     assert len(actual)==len(baseline)==2
@@ -47,7 +47,7 @@ def test_skin_method_disagreement_withholds_display_and_keeps_raw_candidate(monk
         if kwargs.get('method')=='green':result['bpm']=110.
         return result
     monkeypatch.setattr(skin,'compare_window',compare)
-    engine=PulseStream(primary_source='face-skin',agreement_policy='flag')
+    engine=PulseStream(primary_source='face-skin',agreement_policy='flag',comparison_diagnostics=True)
     for s in paired_samples():engine.push(s)
     row=engine.latest.to_dict()
     assert row['status']=='uncertain' and row['bpm'] is None
@@ -59,7 +59,7 @@ def test_skin_method_disagreement_withholds_display_and_keeps_raw_candidate(monk
 
 @pytest.mark.parametrize('problem',['missing','flat','motion'])
 def test_rejected_skin_never_falls_back_to_patches(problem):
-    engine=PulseStream(primary_source='face-skin')
+    engine=PulseStream(primary_source='face-skin',comparison_diagnostics=True)
     for sample in paired_samples():
         if problem=='missing' and 5<sample.time<5.1:
             sample=replace(sample,face_skin=None)
@@ -89,8 +89,8 @@ def test_missing_current_skin_clears_previous_reading_and_preview(monkeypatch):
     messages=[]
     monkeypatch.setattr(layout,'text',lambda draw,message,*args,**kwargs:messages.append(message))
     preview_frame(np.zeros((240,320,3),np.uint8),None,state,20.)
-    assert 'Heart rate · larger face' in messages
-    assert 'Experimental · unverified' in messages
+    assert 'Estimated heart rate' in messages
+    assert 'Signal quality' in messages
     assert not any('BPM' in m for m in messages)
 
 

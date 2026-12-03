@@ -1,9 +1,10 @@
-# Optional larger-face main estimate
+# Larger-face live estimate
 
-On `codex/rppg-recovery`, `--primary-source face-skin` explicitly selects the
-larger-face POS estimate for the main reading. The default remains `patches`.
-This is an experimental estimator choice, not an established accuracy result.
-Nothing is merged.
+On `codex/rppg-recovery`, the `webcam` and video `replay` commands now default to
+larger-face POS. The normal path samples no patches and computes no regional or
+patch spectra/votes. Original parent-region geometry and color means remain for
+the unchanged motion and sample-validity checks. This is an estimator choice,
+not an established accuracy result. Nothing is merged.
 
 ## Test with your camera
 
@@ -11,22 +12,68 @@ From the repository root:
 
 ```bash
 .venv/bin/pulsetrace webcam --model models/face_landmarker.task --seconds 60 \
-  --primary-source face-skin --capture-size 640 480 \
-  --output outputs/webcam-face-primary-640-1
+  --output outputs/webcam-face-clean-1
 ```
 
 Keep your face in view in steady, diffuse light. The first window needs about
 12.5 seconds; updates follow every six seconds. Use a new output directory.
-The main label says **Heart rate · larger face**, with an experimental label
-below. **Patch candidate** retains the original raw patch estimate for comparison;
-it does not supply a fallback when the selected source is unavailable. No images
-or video are saved. The larger-face RGB/geometry archive is recorded automatically;
+The preview shows one **Estimated heart rate**, one status, and a red/yellow/green
+**Signal quality** percentage. No competing BPM is displayed. No images or video
+are saved. The larger-face RGB/geometry archive is recorded automatically;
 `--face-skin-diagnostic` is not required with this mode.
 
-Omit `--primary-source` or use `--primary-source patches` to restore the original
-main estimate. Add `--face-skin-diagnostic` to that command to keep the larger-face
-signal as a secondary comparison, as before. The option also works with recorded
-video `replay`. Face-skin main mode requires `--method pos` (the default).
+Use `--primary-source patches` for the original research estimator. Add
+`--comparison-diagnostics` to larger-face mode only when the full patch/region
+comparison is needed in the log. Face-skin mode requires `--method pos` (default).
+
+## Signal quality percentage
+
+The percentage is the unchanged POS `peak_fraction` multiplied by 100 and rounded:
+power within ±0.15 Hz of the strongest peak, divided by total 40–200 BPM power.
+It measures spectral concentration, not a calibrated probability that the BPM
+matches a human pulse. Periodic lighting can still score highly. No composite
+confidence formula, expected BPM, or new acceptance threshold is introduced.
+The percentage does not change any estimator decision.
+
+The color interpolates from red at 35% and below, through yellow at 60%, to green
+at 85% and above. These are presentation landmarks only. Face loss, stalled
+capture, initialization and withheld estimates clear the score to a dash. A
+spectrally rejected window can show its low score while the BPM remains missing.
+
+Normal operation computes larger-face POS plus a green-channel agreement check:
+up to two signal analyses per completed window, instead of the previous 32.
+With agreement explicitly off, it computes only POS. This is a count of avoided
+work, not a measured camera-throughput claim. Sampling skips patch partitioning
+and means; parent and larger-face RGB, areas and geometry remain exactly equal
+on the paired generated-frame check.
+
+The refactor was compared against the previously saved development results in
+seven larger-face archives: all 56 selected window outputs, including spectra,
+raw/display BPM, rejection reasons and actual support, match exactly after
+removing comparison-only fields. Availability stays 38/56 overall and 18/24 in
+the latest off/on/off sessions. This preserves the prior behavior; it does not
+claim improved physiological accuracy or near-universal availability.
+
+New archives record `comparison_diagnostics: false` and `patch_measurements:
+false`. Their schema-compatible patch fields are explicitly missing (`null` RGB,
+zero area), and an attempt to replay them as a patch estimator fails clearly.
+Older archives restore their original comparison mode when that setting is
+absent. To replay an older larger-face capture through the lean path, use:
+
+```bash
+.venv/bin/pulsetrace replay-samples outputs/lighting-comparison-2/a2/samples.jsonl \
+  --no-comparison-diagnostics --verify-batch --output outputs/face-clean-replay
+```
+
+The costly batch comparison runs only when `--verify-batch` is requested; normal
+measurement uses the smaller path. The optional temporal stability policy remains
+off by default.
+
+Validation for this refactor: editable installation passed; 535 tests passed
+with one optional model-backed test skipped. Source and wheel builds passed.
+The command-line lean A2 replay retained 6/8 displayed estimates and passed
+same-sample batch verification. The single-BPM layout was rendered and visually
+checked using generated test values without opening the camera.
 
 ## Decisions and quality checks
 
@@ -69,9 +116,9 @@ without the field retain the original patch default. Schema 1/2 archives cannot
 recreate unrecorded larger-face pixels and reject this source before replay.
 
 Window logs contain `quality.primary_source`, `face_skin_pos`, and, with flagging
-enabled, `face_skin_green` and `method_agreement.source`. `patch_comparison`
-preserves the original raw patch decision, while `pulse_methods` retains all
-patch diagnostics. Main `support` is `face_skin` rather than patch names, and
+enabled, `face_skin_green` and `method_agreement.source`. Only comparison mode
+adds `patch_comparison` and `pulse_methods` for the original patch decisions.
+Main `support` is `face_skin` rather than patch names, and
 its analysis interval records the actual larger-face analyzed support. With
 flagging enabled, `raw_bpm` and `display_bpm` distinguish the candidate from the
 display decision. Summary candidate counts and displayed counts are separate;

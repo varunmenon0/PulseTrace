@@ -83,6 +83,42 @@ def gate_candidates(candidates, zones, usable, *, consensus_policy="patch"):
     return {"individual_candidates":filtered,**choose(filtered,zones)}
 
 
+def select_window_support(extraction, start, *, window_policy='continuous', max_gap=.25,
+                          continuous_min_seconds=10., include_diagnostics=True, mask_result=None):
+    """Select the existing geometric support without estimating any pulse signals."""
+    if window_policy not in ('full', 'continuous'):
+        raise ValueError('Unknown window policy')
+    if mask_result is None:
+        mask_result = regional_masks(extraction, max_gap=max_gap, return_details=include_diagnostics)
+    masks, shared = mask_result[:2]
+    t = extraction.time
+    end = start+12
+    nominal = (t >= start) & (t < end)
+    chosen = nominal
+    if window_policy == 'continuous':
+        from .continuous import select_interval
+        indices, _ = select_interval(t, masks, nominal, min_seconds=continuous_min_seconds, max_gap=max_gap)
+        chosen = np.zeros(len(t), dtype=bool)
+        chosen[indices] = True
+    usable = {n: bool(chosen.any()) and not bool(m[chosen].any()) for n, m in masks.items()}
+    a, b = (float(t[chosen][0]), float(t[chosen][-1])) if chosen.any() else (None, None)
+    row = dict(start_s=float(start), end_s=float(end), usable_regions=usable,
+        sample_loss_regions=sorted(n for n in REGIONS if np.any(
+            (extraction.pixels[n][nominal] <= 0) | ~np.isfinite(extraction.rgb[n][nominal]).all(axis=1) |
+            (extraction.rgb[n][nominal] <= 0).any(axis=1))),
+        shared_motion_or_loss=bool(shared[nominal].any()), methods={})
+    if window_policy == 'continuous':
+        row.update(analysis_start_s=a, analysis_end_s=b,
+                   analysis_duration_s=None if a is None else b-a)
+    if include_diagnostics:
+        from .stream_diagnostics import window_quality
+        row['quality'] = window_quality(extraction, nominal, masks, shared, mask_result[2],
+                                       min_seconds=continuous_min_seconds, max_gap=max_gap)
+        row['quality'].update(window_policy=window_policy, usable_regions_on_selected_support=usable.copy(),
+                              selected_support_start_s=a, selected_support_end_s=b)
+    return row, chosen
+
+
 def build_regional_comparison(extraction, *, area_policy="strict", consensus_policy="patch", max_gap=.25,
                               window_policy="full", continuous_min_seconds=10., window_starts=None,
                               include_diagnostics=False, min_peak_fraction=.35):
@@ -102,32 +138,14 @@ def build_regional_comparison(extraction, *, area_policy="strict", consensus_pol
     t=extraction.time;rows=[]
     starts = np.arange(t[0],t[-1]-12+float(np.median(np.diff(t)))*1.1+1e-9,6) if window_starts is None else window_starts
     for start in starts:
-        end=start+12;nominal=(t>=start)&(t<end)
-        chosen=nominal
-        if window_policy == 'continuous':
-            from .continuous import select_interval
-            indices, _ = select_interval(t,masks,nominal,min_seconds=continuous_min_seconds,max_gap=max_gap)
-            chosen=np.zeros(len(t),dtype=bool);chosen[indices]=True
-        usable={n:bool(chosen.any()) and not bool(m[chosen].any()) for n,m in masks.items()}
+        end=start+12
+        row, chosen = select_window_support(extraction, start, window_policy=window_policy, max_gap=max_gap,
+            continuous_min_seconds=continuous_min_seconds, include_diagnostics=include_diagnostics, mask_result=mask_result)
+        usable=row['usable_regions']
         support_start=float(t[chosen][0]) if chosen.any() else None
         support_end=float(t[chosen][-1]) if chosen.any() else None
         gate_start,gate_end=(start,end) if window_policy == 'full' else (support_start,support_end)
         globally_usable=bool(chosen.any()) and not any(gate_start<i["end_s"] and gate_end>i["start_s"] for i in global_quality["excluded_intervals"])
-        row={"start_s":float(start),"end_s":float(end),"usable_regions":usable,
-             "sample_loss_regions":sorted(n for n in REGIONS if np.any(
-                 (extraction.pixels[n][nominal]<=0) | ~np.isfinite(extraction.rgb[n][nominal]).all(axis=1) |
-                 (extraction.rgb[n][nominal]<=0).any(axis=1))),
-             "shared_motion_or_loss":bool(shared[nominal].any()),"methods":{}}
-        if window_policy == 'continuous':
-            row.update(analysis_start_s=support_start,analysis_end_s=support_end,
-                       analysis_duration_s=None if support_start is None else support_end-support_start)
-        if include_diagnostics:
-            from .stream_diagnostics import window_quality
-            row['quality'] = window_quality(extraction, nominal, masks, shared, mask_result[2],
-                                           min_seconds=continuous_min_seconds, max_gap=max_gap)
-            row['quality'].update(window_policy=window_policy,
-                                  usable_regions_on_selected_support=usable.copy(),
-                                  selected_support_start_s=support_start, selected_support_end_s=support_end)
         for method in ("pos","green"):
             layouts={}
             for label,traces,zones in (("three_regions",extraction.rgb,{n:n for n in REGIONS}),

@@ -5,6 +5,24 @@ from .recovery import skin_mean
 from .signal import analyze
 
 
+def signal_quality(reading, status):
+    """Percentage of pulse-band power around the POS peak, not accuracy probability.
+
+    No stale score survives face loss, capture stall, or a withheld estimate.
+    The score is observational and never changes a measurement decision.
+    """
+    result = dict(percent=None, metric='pos_peak_power_fraction', calibrated=False)
+    if reading is None or status not in ('estimate', 'unavailable'):
+        return result
+    skin = reading.get('quality', {}).get('face_skin_pos', {})
+    fraction = skin.get('peak_fraction')
+    if status=='unavailable' and skin.get('reason')!='spectral_rejection':
+        return result
+    if fraction is not None and np.isfinite(fraction) and 0 <= fraction <= 1:
+        result['percent'] = int(round(100*float(fraction)))
+    return result
+
+
 def sample_face_skin(bgr,points):
     reason=None
     if points is None:reason='face_not_tracked'

@@ -20,7 +20,7 @@ settings and results; see each protocol before comparing scores.
 
 - [Streaming prototype](STREAMING.md): branch-only replay engine and local webcam command.
 - [Larger-face camera comparison](FACE_SKIN_CAMERA.md): opt-in paired RGB capture, secondary preview, and exact diagnostic replay.
-- [Larger-face main estimate](FACE_SKIN_PRIMARY.md): explicit experimental source selection, same-region POS/green flagging, and archive replay.
+- [Larger-face main estimate](FACE_SKIN_PRIMARY.md): lean live default, single-BPM display, signal-quality percentage, and exact archive replay.
 - [Spectral stability study](SPECTRAL_STABILITY.md): same-support averaging experiments, synthetic controls, and reasons to preserve live defaults.
 - [Controlled flashlight comparison](FLASHLIGHT_COMPARISON.md): guided off/on/off captures, fixed settings, and aligned lighting/tracking audits.
 - [Live stability research and experiment](LIVE_STABILITY.md): exposure and temporal-correction sources, optional causal flags, coverage losses, and replay instructions.

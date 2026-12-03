@@ -55,7 +55,8 @@ def test_same_window_diagnostic_never_replaces_main_estimate_or_holds_stale_valu
     with monkeypatch.context() as patch:
         patch.setattr(layout,'text',lambda draw,message,*args,**kwargs:messages.append(message))
         assert preview_frame(np.zeros((240,320,3),np.uint8),None,state,data[-1].time+1).shape==(700,1120,3)
-    assert 'Unavailable' in messages
+    assert 'Camera paused · reading cleared' in messages
+    assert not any(m.endswith('%') for m in messages)
     assert f"{state['latest_window']['quality']['face_skin_pos']['bpm']:.1f} BPM" not in messages
     metadata=dict(configuration=configuration(extra),face_skin_diagnostic=CONFIG)
     path=tmp_path/'samples.jsonl'

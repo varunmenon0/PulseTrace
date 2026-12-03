@@ -179,7 +179,7 @@ def test_changed_archived_policy_settings_require_explicit_override(tmp_path):
 def test_cli_requires_supported_source_before_opening_a_camera(monkeypatch):
     import pulsetrace.tracking
     monkeypatch.setattr(pulsetrace.tracking,'FaceTracker',lambda *a:pytest.fail('No camera or model should open'))
-    with pytest.raises(SystemExit):main(['webcam','--model','missing.task','--stability-policy','flag'])
+    with pytest.raises(SystemExit):main(['webcam','--model','missing.task','--primary-source','patches','--stability-policy','flag'])
     with pytest.raises(ValueError,match='primary-source'):PulseStream(stability_policy='flag')
     with pytest.raises(ValueError,match='stability policy'):PulseStream(stability_policy='smooth')
 

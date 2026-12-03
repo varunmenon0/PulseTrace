@@ -125,7 +125,7 @@ def test_webcam_headless_runner_uses_mock_capture_without_opening_a_camera(tmp_p
     import pulsetrace.capture
     import pulsetrace.tracking
     import pulsetrace.live as live
-    from test_streaming import samples
+    from test_face_skin_live import paired_samples
     class Tracker:
         def __init__(self, *args): pass
         def __enter__(self): return self
@@ -133,7 +133,7 @@ def test_webcam_headless_runner_uses_mock_capture_without_opening_a_camera(tmp_p
     class Camera:
         def __init__(self, *args, **kwargs):
             self.queue = queue.Queue()
-            data = list(samples(14))
+            data = [s for s in paired_samples() if s.time < 14]
             for s in data: self.queue.put(s)
             self.frames = len(data)
             self.dropped_samples = 0

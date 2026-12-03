@@ -117,7 +117,7 @@ def provenance():
     return dict(versions={n:importlib.metadata.version(n) for n in ('pulsetrace','numpy','scipy','opencv-contrib-python')},
         source_sha256={name:hashlib.sha256((root/name).read_bytes()).hexdigest() for name in
                        ('signal.py','regional_quality.py','streaming.py','sampling.py','agreement.py',
-                        'capture.py','tracking.py','background.py','lighting.py','face_skin.py','recovery.py','live_stability.py')})
+                        'capture.py','tracking.py','background.py','lighting.py','face_skin.py','recovery.py','live_stability.py','subpixel.py')})
 
 
 def validate_face_skin_config(metadata):

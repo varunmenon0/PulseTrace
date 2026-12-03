@@ -74,10 +74,12 @@ def main(argv=None):
     live.add_argument('--tracking-diagnostics',action='store_true',
                       help='Record optional image-motion versus landmark diagnostics; no changes to pulse rules')
     for cmd, folder in ((replay, 'replay'), (live, 'webcam')):
-        cmd.add_argument('--primary-source',choices=['patches','face-skin'],default='patches',
-                         help='Main estimate source; face-skin is experimental POS and records larger-face RGB automatically')
+        cmd.add_argument('--primary-source',choices=['patches','face-skin'],default='face-skin',
+                         help='Main source (default: larger-face POS); patches selects the original research estimator')
         cmd.add_argument('--face-skin-diagnostic',action='store_true',
                          help='Record larger-face POS comparison; patches remain main unless --primary-source face-skin')
+        cmd.add_argument('--comparison-diagnostics',action='store_true',default=None,
+                         help='Research only: also sample patches and run regional/patch comparisons')
         cmd.add_argument('--min-peak-fraction',type=float,default=.35,
                          help='Spectral concentration cutoff, e.g. 0.30; not calibrated confidence')
         cmd.add_argument('--sampling', choices=['landmarks', 'fractional'], default='fractional')
@@ -93,6 +95,8 @@ def main(argv=None):
     saved.add_argument('samples', type=Path)
     saved.add_argument('--primary-source',choices=['patches','face-skin'],default=None,
                        help='Override archived main source; face-skin requires saved larger-face RGB')
+    saved.add_argument('--comparison-diagnostics',action=argparse.BooleanOptionalAction,default=None,
+                       help='Restore archived comparison mode; --no-comparison-diagnostics selects the lean larger-face path')
     saved.add_argument('--min-peak-fraction',type=float,default=None,
                        help='Override saved spectral cutoff; omitted preserves archived setting')
     saved.add_argument('--output', type=Path, default=Path('outputs/sample-replay'))
@@ -133,7 +137,7 @@ def main(argv=None):
             summary = replay_samples(args.samples, args.output, method=args.method, consensus=args.consensus,
                                      window_policy=args.window_policy, verify=args.verify_batch,
                                      agreement_policy=args.agreement_policy,min_peak_fraction=args.min_peak_fraction,primary_source=args.primary_source,
-                                     stability_policy=args.stability_policy)
+                                     stability_policy=args.stability_policy,comparison_diagnostics=args.comparison_diagnostics)
             print(json.dumps(summary, indent=2))
             return 0 if summary['estimated_windows'] else 2
         if args.command in ('replay', 'webcam'):
@@ -142,7 +146,7 @@ def main(argv=None):
             options = dict(sampling=args.sampling, method=args.method, consensus=args.consensus,
                            window_policy=args.window_policy, agreement_policy=args.agreement_policy,
                            min_peak_fraction=args.min_peak_fraction,face_skin_diagnostic=args.face_skin_diagnostic,primary_source=args.primary_source,
-                           stability_policy=args.stability_policy)
+                           stability_policy=args.stability_policy,comparison_diagnostics=args.comparison_diagnostics)
             synthetic = args.command == 'replay' and args.fixture_profile is not None
             if synthetic:
                 from .controlled import ControlledTracker

@@ -32,12 +32,14 @@ def configuration(engine):
                 step_seconds=engine.step_seconds, lookahead_seconds=engine.lookahead_seconds,
                 max_gap_seconds=engine.max_gap, max_buffer_samples=engine.max_samples,
                 quality_diagnostics_version=1,
-                patch_diagnostics_version=1,
+                patch_diagnostics_version=0 if engine.primary_source=='face-skin' and not engine.comparison_diagnostics else 1,
                 agreement_policy=engine.agreement_policy,
                 agreement_tolerance_bpm=METHOD_AGREEMENT_TOLERANCE_BPM,
                 threshold_status='Unvalidated engineering heuristics')
     if engine.min_peak_fraction!=.35:result['min_peak_fraction']=engine.min_peak_fraction
     if engine.primary_source!='patches':result['primary_source']=engine.primary_source
+    if engine.primary_source=='face-skin':
+        result['comparison_diagnostics'] = engine.comparison_diagnostics
     if engine.stability_policy != 'off':
         from .live_stability import configuration as stability_configuration
         result['stability_policy'] = engine.stability_policy
@@ -122,14 +124,15 @@ def verify_batch(groups, readings, engine):
 
 def replay(video, tracker, output, *, sampling='fractional', method='pos', consensus='patch',
            window_policy='continuous', verify=False, synthetic=False, agreement_policy='off',min_peak_fraction=.35,face_skin_diagnostic=False,
-           primary_source='patches', stability_policy='off'):
+           primary_source='patches', stability_policy='off', comparison_diagnostics=None):
     from .video import VideoReader
 
     engine = PulseStream(method=method, consensus=consensus, window_policy=window_policy,
                          agreement_policy=agreement_policy,min_peak_fraction=min_peak_fraction,primary_source=primary_source,
-                         stability_policy=stability_policy)
+                         stability_policy=stability_policy, comparison_diagnostics=comparison_diagnostics)
     face_skin_diagnostic=face_skin_diagnostic or primary_source=='face-skin'
-    sampler = FrameSampler(sampling=sampling,face_skin_diagnostic=face_skin_diagnostic)
+    patches = primary_source=='patches' or engine.comparison_diagnostics
+    sampler = FrameSampler(sampling=sampling,face_skin_diagnostic=face_skin_diagnostic, patches=patches)
     groups, readings = {}, []  # Populated only by the explicitly requested full-session audit.
     frames = 0
     last_state = None
@@ -138,6 +141,7 @@ def replay(video, tracker, output, *, sampling='fractional', method='pos', conse
             sampling=sampling, audit_retains_full_session=verify, configuration=configuration(engine),
             rgb_samples_saved=True, samples_file='samples.jsonl', frames_saved=False,
             timing='Decoded source timestamps; unpaced replay; EOF does not finalize incomplete look-ahead')
+    metadata['patch_measurements'] = bool(patches)
     if face_skin_diagnostic:metadata['face_skin_diagnostic']=dict(method='pos',mask_version=1,
         use='primary' if primary_source=='face-skin' else 'diagnostic_only')
     with event_log(output, metadata) as emit, SampleWriter(Path(output)/'samples.jsonl', metadata) as archive:
@@ -178,7 +182,8 @@ def replay(video, tracker, output, *, sampling='fractional', method='pos', conse
 
 
 def replay_samples(source, output, *, method=None, consensus=None, window_policy=None, verify=False,
-                   agreement_policy=None,min_peak_fraction=None,primary_source=None,stability_policy=None):
+                   agreement_policy=None,min_peak_fraction=None,primary_source=None,stability_policy=None,
+                   comparison_diagnostics=None):
     """Reprocess archived measurements without a camera, face model, or expected BPM."""
     import hashlib
 
@@ -211,9 +216,12 @@ def replay_samples(source, output, *, method=None, consensus=None, window_policy
                                  saved.get('agreement_policy','off'),
                              min_peak_fraction=saved.get('min_peak_fraction',.35) if min_peak_fraction is None else min_peak_fraction,
                              primary_source=saved.get('primary_source','patches') if primary_source is None else primary_source,
-                             stability_policy=saved.get('stability_policy','off') if stability_policy is None else stability_policy)
+                             stability_policy=saved.get('stability_policy','off') if stability_policy is None else stability_policy,
+                             comparison_diagnostics=saved.get('comparison_diagnostics',True) if comparison_diagnostics is None else comparison_diagnostics)
         if engine.primary_source=='face-skin' and not metadata.get('face_skin_diagnostic'):
             raise ValueError('Face-skin primary mode requires an archive recorded with larger-face samples')
+        if metadata.get('patch_measurements') is False and (engine.primary_source=='patches' or engine.comparison_diagnostics):
+            raise ValueError('This archive contains no patch measurements; use the larger-face path without comparison diagnostics')
         groups, readings = {}, []
         count = 0
         session = dict(mode='sample_replay', synthetic=metadata.get('synthetic',False),
@@ -251,20 +259,29 @@ def replay_samples(source, output, *, method=None, consensus=None, window_policy
     return summary
 
 
+def quality_color(percent):
+    """Presentation-only red/yellow/green ramp; no estimator thresholds change."""
+    if percent is None:
+        return '#AEAEB2'
+    stops = [(0., (217, 74, 69)), (35., (217, 74, 69)),
+             (60., (213, 165, 43)), (85., (42, 150, 97)), (100., (42, 150, 97))]
+    value = float(np.clip(percent, 0, 100))
+    for (a, left), (b, right) in zip(stops, stops[1:]):
+        if value <= b:
+            color = [round(x+(y-x)*(value-a)/(b-a)) for x,y in zip(left,right)]
+            return '#'+''.join(f'{c:02X}' for c in color)
+
+
 def preview_frame(bgr, points, state, now, background=None):
     """A simple live view; no waveform is fabricated between completed readings."""
     from PIL import Image, ImageDraw
     from .demo_layout import text, clock
-    from .regions import REGIONS
 
     face = bgr.copy()
     if background is not None:
         left,top,right,bottom=background['bounds']
         color=(146,117,86) if background['status']=='available' else (70,90,180)
         cv2.rectangle(face,(left,top),(right-1,bottom-1),color,2,cv2.LINE_AA)
-    if points is not None:
-        for indices in REGIONS.values():
-            cv2.polylines(face, [np.rint(points[list(indices)]).astype(np.int32)], True, (58, 45, 217), 1, cv2.LINE_AA)
     image = Image.new('RGB', (1120, 700), '#FBFBFD')
     draw = ImageDraw.Draw(image)
     text(draw, 'PulseTrace', (40, 30), 28, bold=True)
@@ -275,14 +292,14 @@ def preview_frame(bgr, points, state, now, background=None):
     video = Image.fromarray(cv2.cvtColor(face, cv2.COLOR_BGR2RGB)).resize((round(w*scale), round(h*scale)))
     image.paste(video, (40+(640-video.width)//2, 120+(480-video.height)//2))
     face_primary=state.get('primary_source')=='face-skin'
-    text(draw, 'Heart rate · larger face' if face_primary else 'Heart rate', (730, 130), 21, '#6E6E73')
+    text(draw, 'Estimated heart rate', (730, 130), 21, '#6E6E73')
     value = '—' if state['bpm'] is None else f"{state['bpm']:.1f}"
     text(draw, value, (723, 185), 85)
     if state['bpm'] is not None:
         text(draw, 'BPM', (730, 285), 20, '#6E6E73')
     labels = dict(measuring='Gathering clean video', waiting_for_face='Position one face in view',
                   capture_stalled='Camera paused · reading cleared', estimate='Completed-window estimate',
-                  unavailable='Estimate unavailable this window', uncertain='Uncertain · methods disagree',
+                  unavailable='Signal too weak for a reading', uncertain='Checking the signal',
                   stabilizing='Waiting for steady light')
     row = state['latest_window']
     unavailable_detail=None
@@ -302,14 +319,10 @@ def preview_frame(bgr, points, state, now, background=None):
             labels['unavailable']='No consistent estimate this window'
             unavailable_detail='Face-region estimates did not agree'
         elif face_primary:
-            labels['unavailable']='Larger-face estimate unavailable'
+            labels['unavailable']='Reading unavailable'
             unavailable_detail=dict(spectral_rejection='Signal is too diffuse this window',
                 original_quality_exclusions='Tracking changes interrupted this window',
                 missing_face_skin_samples='Face signal interrupted this window').get(row.get('unavailable_reason'))
-    if state['status'] == 'estimate' and row is not None:
-        agreement = row.get('quality',{}).get('method_agreement')
-        if agreement is not None:
-            labels['estimate'] = 'Methods agree · completed window' if agreement['status']=='agreement' else 'Single-method estimate'
     text(draw, labels[state['status']], (730, 350), 16, '#6E6E73')
     if state['status'] == 'uncertain':
         text(draw, 'Waiting for a consistent window', (730, 390), 16, '#6E6E73')
@@ -320,16 +333,16 @@ def preview_frame(bgr, points, state, now, background=None):
     elif state['status'] == 'measuring' and state['next_available_at_s'] is not None:
         remaining = max(0, state['next_available_at_s']-now)
         text(draw, f'First window in {remaining:.1f}s', (730, 390), 16, '#6E6E73')
-    diagnostic=None if row is None else row.get('quality',{}).get('face_skin_pos')
-    if diagnostic is not None:
-        text(draw,'Patch candidate' if face_primary else 'Larger-face comparison',(730,465),16,'#6E6E73')
-        active=state['status'] in ('estimate','unavailable','uncertain')
-        comparison=row.get('quality',{}).get('patch_comparison',{}) if face_primary else diagnostic
-        value=comparison.get('bpm') if active else None
-        text(draw,'Unavailable' if value is None else f'{value:.1f} BPM',(730,497),25,'#6E6E73')
-        text(draw,'Experimental · unverified',(730,539),14,'#6E6E73')
-    elif face_primary:
-        text(draw,'Experimental · unverified',(730,539),14,'#6E6E73')
+    from .face_skin import signal_quality
+    quality = signal_quality(row, state['status']) if face_primary else dict(percent=None)
+    percent = quality['percent']
+    color = quality_color(percent)
+    text(draw, 'Signal quality', (730, 450), 17, '#6E6E73')
+    text(draw, '—' if percent is None else f'{percent}%', (730, 482), 34, color)
+    draw.rounded_rectangle((730, 535, 1060, 543), radius=4, fill='#E5E5EA')
+    if percent is not None and percent > 0:
+        draw.rounded_rectangle((730, 535, 730+330*percent/100, 543), radius=4, fill=color)
+    text(draw, 'Quality reflects signal clarity', (730, 560), 14, '#6E6E73')
     text(draw, 'Keep still in steady, diffuse light', (40, 630), 17, '#6E6E73')
     if background is not None:
         label='Recording selected background' if background['status']=='available' else dict(
@@ -345,8 +358,8 @@ def preview_frame(bgr, points, state, now, background=None):
 
 def webcam(tracker, output, *, device=0, sampling='fractional', method='pos', consensus='patch',
            window_policy='continuous', seconds=None, preview=True, agreement_policy='flag', background_roi=None,
-           tracking_diagnostics=False,min_peak_fraction=.35,face_skin_diagnostic=False,capture_size=(640,480),primary_source='patches',
-           stability_policy='off'):
+           tracking_diagnostics=False,min_peak_fraction=.35,face_skin_diagnostic=False,capture_size=(640,480),primary_source='face-skin',
+           stability_policy='off', comparison_diagnostics=None):
     from .capture import CameraSession
     from .capture import validate_capture_size
     capture_size=validate_capture_size(capture_size)
@@ -355,10 +368,11 @@ def webcam(tracker, output, *, device=0, sampling='fractional', method='pos', co
         raise ValueError('seconds must be positive and finite')
     engine = PulseStream(method=method, consensus=consensus, window_policy=window_policy,
                          agreement_policy=agreement_policy,min_peak_fraction=min_peak_fraction,primary_source=primary_source,
-                         stability_policy=stability_policy)
+                         stability_policy=stability_policy, comparison_diagnostics=comparison_diagnostics)
     face_skin_diagnostic=face_skin_diagnostic or primary_source=='face-skin'
     sampler = FrameSampler(sampling=sampling,background_roi=background_roi,tracking_diagnostics=tracking_diagnostics,
-                           face_skin_diagnostic=face_skin_diagnostic)
+                           face_skin_diagnostic=face_skin_diagnostic,
+                           patches=primary_source=='patches' or engine.comparison_diagnostics)
     last_state = None
     processing = 0.
     interrupted = False
@@ -367,6 +381,7 @@ def webcam(tracker, output, *, device=0, sampling='fractional', method='pos', co
             rgb_samples_saved=True, samples_file='samples.jsonl',
             capture_pipeline='independent_latest_frame', capture_timing_version=1,
             timing='Independent acquisition; monotonic frame-read completion times, not camera exposure timestamps')
+    metadata['patch_measurements'] = bool(sampler.patches)
     metadata['capture_resolution']=dict(requested=None if capture_size is None else list(capture_size),
         fallback='Aspect-preserving downscale before tracking/sampling; never upscale',
         timing='Original read-completion timestamps retained; sampling work includes resizing')

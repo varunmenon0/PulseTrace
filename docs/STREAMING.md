@@ -1,6 +1,6 @@
 # Streaming replay and local webcam prototype
 
-This implementation lives on `work/live-window-engine`, separately from `main`.
+The current live implementation lives on `codex/rppg-recovery`, separately from `main`.
 It adds a rolling measurement engine and a local camera interface. It has not
 established live-camera accuracy, inference throughput, or a browser application.
 
@@ -21,10 +21,14 @@ select another camera. Press **Q** or **Esc** in the preview to stop. For consol
 use, run `--no-preview --seconds 60`, or stop with Ctrl+C. Keep a single face in
 view in steady, diffuse lighting. The preview is local and frames are not saved.
 
-The default is fractional sampling of twelve patches, POS extraction, patch
-consensus, and continuous clean-support selection. `--sampling landmarks`,
-`--method green`, `--consensus zone`, and `--window-policy full` expose existing
-comparisons. They do not tune the estimator to an expected heart rate.
+The current default is larger-face POS with the existing parent-region motion
+checks and continuous clean-support selection. The preview shows one BPM and
+a color-coded signal-quality percentage. The percentage measures spectral
+concentration, not probability of physiological accuracy. See
+[larger-face behavior and exact preservation checks](FACE_SKIN_PRIMARY.md).
+`--comparison-diagnostics` enables research-only patch/region calculations;
+`--primary-source patches` selects the original patch estimator. Neither changes
+settings to match an expected heart rate.
 
 The command writes three local files under `outputs/webcam/`:
 
@@ -45,12 +49,12 @@ choose a fresh folder for each capture. Samples dropped by the camera handoff
 queue are not in the archive; their timing gaps remain observable. On stop, any
 samples still queued but not consumed by the engine are not archived.
 
-## Patch signals and replayable samples
+## Research patch signals and replayable samples
 
-Every finalized reading includes `quality.pulse_methods.pos` and
-`quality.pulse_methods.green`. Each contains twelve per-patch descriptions plus
-the actual quality-gated consensus outcome. The displayed estimate continues to
-use only the selected method and the unchanged voting policy.
+With `--comparison-diagnostics` or the original patch source, finalized readings
+include `quality.pulse_methods.pos` and `quality.pulse_methods.green`. Each
+contains twelve per-patch descriptions plus the quality-gated consensus outcome.
+The normal larger-face path omits this work and these comparison fields.
 
 Per-patch details include candidate BPM (or `null`), spectral peak, band power,
 peak concentration, filtered signal variation, sample rate, warnings, and sample
@@ -151,7 +155,9 @@ python scripts/audit_stream_session.py \
   --output outputs/webcam-test-4-audit
 ```
 
-This is an observational, full-session audit for a single session without resets.
+This is an observational, full-session audit for older patch/comparison archives
+with a single session and no resets. New larger-face archives without patch
+measurements use `replay-samples --verify-batch` for measurement parity.
 It first requires exact agreement between the original live windows and a
 camera-free replay, and checks batch parity on the same samples. The output
 contains `audit.json`, a window-summary CSV, full inspected spectra in CSV, and

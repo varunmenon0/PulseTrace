@@ -64,7 +64,8 @@ class PulseStream:
     max_gap = .25
 
     def __init__(self, *, method="pos", consensus="patch", window_policy="continuous", max_samples=10000,
-                 agreement_policy='off', min_peak_fraction=.35,primary_source='patches', stability_policy='off'):
+                 agreement_policy='off', min_peak_fraction=.35,primary_source='patches', stability_policy='off',
+                 comparison_diagnostics=None):
         if method not in ('pos', 'green') or consensus not in ('patch', 'zone') or window_policy not in ('full', 'continuous'):
             raise ValueError("Unknown stream configuration")
         if not isinstance(max_samples, int) or isinstance(max_samples, bool) or max_samples < 2:
@@ -83,6 +84,7 @@ class PulseStream:
         from .live_stability import StabilityGuard
         self.stability = StabilityGuard(max_samples) if stability_policy == 'flag' else None
         self.primary_source=primary_source
+        self.comparison_diagnostics = primary_source=='patches' if comparison_diagnostics is None else comparison_diagnostics
         self.method, self.consensus, self.window_policy = method, consensus, window_policy
         self.agreement_policy = agreement_policy
         if isinstance(min_peak_fraction,(bool,np.bool_)) or not np.isfinite(min_peak_fraction) or not 0<=min_peak_fraction<=1:
@@ -161,10 +163,15 @@ class PulseStream:
         readings = []
         while t+1e-9 >= self.next_start+self.window_seconds+self.lookahead_seconds:
             start = self.next_start
-            report = build_regional_comparison(samples_to_extraction(self.samples),
-                consensus_policy=self.consensus, window_policy=self.window_policy, window_starts=[start],
-                include_diagnostics=True,min_peak_fraction=self.min_peak_fraction)
-            row = report['windows'][0]
+            if self.primary_source=='face-skin' and not self.comparison_diagnostics:
+                from .regional_quality import select_window_support
+                row, _ = select_window_support(samples_to_extraction(self.samples, include_patches=False), start,
+                                               window_policy=self.window_policy)
+            else:
+                report = build_regional_comparison(samples_to_extraction(self.samples),
+                    consensus_policy=self.consensus, window_policy=self.window_policy, window_starts=[start],
+                    include_diagnostics=True,min_peak_fraction=self.min_peak_fraction)
+                row = report['windows'][0]
             if self.primary_source=='face-skin' or any(s.face_skin is not None for s in self.samples):
                 from .face_skin import compare_window
                 row['quality']['face_skin_pos']=compare_window(self.samples,row,
@@ -175,27 +182,32 @@ class PulseStream:
                     row['quality']['face_skin_green']=compare_window(self.samples,row,method='green',
                         min_peak_fraction=self.min_peak_fraction,window_policy=self.window_policy)
             if self.agreement_policy == 'flag':
-                pos = row['methods']['pos']['twelve_patches']['regional_gate']['bpm_candidate']
-                green = row['methods']['green']['twelve_patches']['regional_gate']['bpm_candidate']
                 if self.primary_source=='face-skin':
                     pos=row['quality']['face_skin_pos']['bpm']
                     green=row['quality']['face_skin_green']['bpm']
+                else:
+                    pos = row['methods']['pos']['twelve_patches']['regional_gate']['bpm_candidate']
+                    green = row['methods']['green']['twelve_patches']['regional_gate']['bpm_candidate']
                 check = method_agreement(green,pos)
                 row['quality']['method_agreement'] = dict(status=check['status'], difference_bpm=check['difference_bpm'],
                     policy='flag', tolerance_bpm=METHOD_AGREEMENT_TOLERANCE_BPM,
                     pos_bpm=pos, green_bpm=green, selected_method=self.method,
                     validation_status='Experimental presentation flag; agreement is not accuracy validation')
                 if self.primary_source=='face-skin':row['quality']['method_agreement']['source']='face-skin'
-            decision = row['methods'][self.method]['twelve_patches']['regional_gate']
-            bpm = decision['bpm_candidate']
-            reason = None if bpm is not None else ('quality_exclusion' if sum(row['usable_regions'].values()) < 2
-                                                  else 'insufficient_pulse_support')
+            decision = dict(support=[])
+            bpm, reason = None, None
+            if self.primary_source=='patches' or self.comparison_diagnostics:
+                decision = row['methods'][self.method]['twelve_patches']['regional_gate']
+                bpm = decision['bpm_candidate']
+                reason = None if bpm is not None else ('quality_exclusion' if sum(row['usable_regions'].values()) < 2
+                                                      else 'insufficient_pulse_support')
             chosen = [s.time for s in self.samples if start <= s.time < start+self.window_seconds]
             analysis_start = row.get('analysis_start_s', chosen[0] if chosen else None)
             analysis_end = row.get('analysis_end_s', chosen[-1] if chosen else None)
             if self.primary_source=='face-skin':
                 row['quality']['primary_source']='face-skin'
-                row['quality']['patch_comparison']=dict(method=self.method,bpm=bpm,reason=reason,support=decision['support'])
+                if self.comparison_diagnostics:
+                    row['quality']['patch_comparison']=dict(method=self.method,bpm=bpm,reason=reason,support=decision['support'])
                 skin=row['quality']['face_skin_pos']
                 bpm,reason=skin['bpm'],skin['reason']
                 decision=dict(support=['face_skin'] if bpm is not None else [])
@@ -250,6 +262,9 @@ class PulseStream:
                     next_available_at_s=None if self.next_start is None else self.next_start+12.5,
                     latest_window=row)
         if self.primary_source=='face-skin':result['primary_source']='face-skin'
+        if self.primary_source=='face-skin' and not self.comparison_diagnostics:
+            from .face_skin import signal_quality
+            result['signal_quality'] = signal_quality(row, status)
         if self.stability is not None:
             result['stability_policy'] = 'flag'
         return result

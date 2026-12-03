@@ -68,7 +68,7 @@ class FrameSampler:
             masks = {}
         elif self.sampling == "fractional":
             from .subpixel import extract_fractional
-            values, counts, masks, fractional = extract_fractional(bgr, landmarks, self.min_pixels)
+            values, counts, masks, fractional = extract_fractional(bgr, landmarks, self.min_pixels, patches=self.patches)
         else:
             values, counts, masks = extract_regions(bgr, landmarks, self.min_pixels)
         patch_rgb, patch_pixels = {}, {}
@@ -76,6 +76,11 @@ class FrameSampler:
             samples = fractional if self.sampling == "fractional" else sample_patches(bgr, masks, self.min_pixels)
             for n in PATCHES:
                 patch_rgb[n], patch_pixels[n] = samples.get(n, (np.full(3, np.nan), 0))
+        else:
+            # Keep the numeric archive schema readable; omitted measurements are
+            # explicit missing values, never fabricated patch signals.
+            patch_rgb = {n: np.full(3, np.nan) for n in PATCHES}
+            patch_pixels = {n: 0 for n in PATCHES}
         scale = np.nan
         if landmarks is not None:
             scale = float(np.linalg.norm(landmarks[33]-landmarks[263]))
@@ -96,7 +101,7 @@ class FrameSampler:
                       'camera_format_change' if changed else None,background,observation,face_skin)
 
 
-def samples_to_extraction(samples, metadata=None):
+def samples_to_extraction(samples, metadata=None, *, include_patches=True):
     """Copy sampled measurements; never retain camera frames in the signal buffer."""
     from .pipeline import Extraction
 
@@ -107,4 +112,5 @@ def samples_to_extraction(samples, metadata=None):
         return {n: np.asarray([getattr(s, field)[n] for s in samples])
                 for n in getattr(samples[0], field)}
     return Extraction(np.array([s.time for s in samples]), stack('rgb'), stack('pixels'),
-                      None, {}, metadata or {}, stack('geometry'), stack('patch_rgb'), stack('patch_pixels'))
+                      None, {}, metadata or {}, stack('geometry'),
+                      stack('patch_rgb') if include_patches else {}, stack('patch_pixels') if include_patches else {})

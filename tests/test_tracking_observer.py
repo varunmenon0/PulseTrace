@@ -142,7 +142,7 @@ def test_opt_in_webcam_log_pairs_with_archive_and_summary_rejects_modified_files
     monkeypatch.setattr(pulsetrace.capture,'CameraSession',Camera)
     monkeypatch.setattr(pulsetrace.tracking,'FaceTracker',Tracker)
     output=tmp_path/'capture'
-    assert main(['webcam','--model','fixture.task','--no-preview','--tracking-diagnostics','--output',str(output)])==0
+    assert main(['webcam','--model','fixture.task','--no-preview','--primary-source','patches','--tracking-diagnostics','--output',str(output)])==0
     summary=json.loads((output/'stream-summary.json').read_text())
     config=summary['tracking_diagnostics']
     assert config['samples_sha256']==hashlib.sha256((output/'samples.jsonl').read_bytes()).hexdigest()

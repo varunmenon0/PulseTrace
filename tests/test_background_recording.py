@@ -186,7 +186,7 @@ def test_webcam_cli_records_paired_reference_and_audits_missing_support_without_
     monkeypatch.setattr(pulsetrace.capture,'CameraSession',Camera)
     monkeypatch.setattr(pulsetrace.tracking,'FaceTracker',Tracker)
     folder=tmp_path/'capture'
-    assert main(['webcam','--model','fixture.task','--no-preview','--background-roi',
+    assert main(['webcam','--model','fixture.task','--no-preview','--primary-source','patches','--background-roi',
                  '.02','.02','.18','.18','--output',str(folder)])==0
     with SampleReader(folder/'samples.jsonl') as reader:
         assert reader.header['schema_version']==2

@@ -79,7 +79,7 @@ def _equal_area_cuts(hull, inset):
     return x, _split_area(left, 1)[0], _split_area(right, 1)[0]
 
 
-def fractional_masks(shape, points, *, subdivisions=8, inset=1., partition="bbox"):
+def fractional_masks(shape, points, *, subdivisions=8, inset=1., partition="bbox", include_patches=True):
     """Sample a float convex hull on a fixed subpixel lattice.
 
     Integer image coordinates are pixel centers. Each pixel's square footprint
@@ -116,6 +116,13 @@ def fractional_masks(shape, points, *, subdivisions=8, inset=1., partition="bbox
     for a, b in zip(hull, np.roll(hull, -1, axis=0)):
         dx, dy = b - a
         inside &= dx * (yy - a[1]) - dy * (xx - a[0]) >= inset * (abs(dx) + abs(dy))
+    def mask(selected):
+        weights = selected.reshape(y1 - y0, s, x1 - x0, s).mean(axis=(1, 3))
+        return WeightedMask(int(x0), int(y0), weights)
+
+    parent = mask(inside)
+    if not include_patches:
+        return parent, {}
     left, top = xx < (lo[0] + hi[0]) / 2, yy < (lo[1] + hi[1]) / 2
     if partition == "equal_area":
         cuts = _equal_area_cuts(hull, inset)
@@ -124,18 +131,13 @@ def fractional_masks(shape, points, *, subdivisions=8, inset=1., partition="bbox
             left = xx < xcut
             top = yy < np.where(left, yleft, yright)
 
-    def mask(selected):
-        weights = selected.reshape(y1 - y0, s, x1 - x0, s).mean(axis=(1, 3))
-        return WeightedMask(int(x0), int(y0), weights)
-
-    parent = mask(inside)
     patches = {name: mask(inside & selection) for name, selection in zip(
         ("tl", "tr", "bl", "br"),
         (left & top, ~left & top, left & ~top, ~left & ~top))}
     return parent, patches
 
 
-def extract_fractional(bgr, landmarks, min_pixels=30):
+def extract_fractional(bgr, landmarks, min_pixels=30, *, patches=True):
     """Production-path adapter for the previously evaluated fractional sampler.
 
     Counts are effective covered areas. Display masks mark contributing pixels;
@@ -147,7 +149,7 @@ def extract_fractional(bgr, landmarks, min_pixels=30):
         values[name], counts[name] = np.full(3, np.nan), 0.
         try:
             parent, children = fractional_masks(bgr.shape, landmarks[list(indices)],
-                subdivisions=8, inset=1., partition='equal_area')
+                subdivisions=8, inset=1., partition='equal_area', include_patches=patches)
             values[name], counts[name] = parent.mean_rgb(bgr, min_pixels), parent.area
         except ValueError:
             continue
