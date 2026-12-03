@@ -1,0 +1,37 @@
+{
+  "reviewed": "2026-12-03",
+  "files": [
+    {
+      "url": "https://github.com/phuselab/pyVHR/blob/a6270f04a97f05a13d145dd0a5e8c8df48d8bd62/pyVHR/BPM/BPM.py",
+      "blob_sha": "e75770f9dae0c2a913e53787b137aee8a02f1f80"
+    },
+    {
+      "url": "https://github.com/phuselab/pyVHR/blob/a6270f04a97f05a13d145dd0a5e8c8df48d8bd62/pyVHR/extraction/utils.py",
+      "blob_sha": "246c935229cf98986f5e212deb25252e24d43a6f"
+    },
+    {
+      "url": "https://github.com/phuselab/pyVHR/blob/a6270f04a97f05a13d145dd0a5e8c8df48d8bd62/pyVHR/extraction/sig_processing.py",
+      "blob_sha": "b1756a4fc7aec00ea907cf073e0fc0857b95ba50"
+    },
+    {
+      "url": "https://github.com/phuselab/pyVHR/blob/a6270f04a97f05a13d145dd0a5e8c8df48d8bd62/pyVHR/extraction/sig_extraction_methods.py",
+      "blob_sha": "7bd5f001de6ce190fc0d82e327f05f7b84dfa8d4"
+    },
+    {
+      "url": "https://github.com/phuselab/pyVHR/blob/a6270f04a97f05a13d145dd0a5e8c8df48d8bd62/pyVHR/analysis/pipeline.py",
+      "blob_sha": "11751f41ca9f82a2e374d54e4e65ec92a3be29aa"
+    },
+    {
+      "url": "https://github.com/shuoli-roy/rppg_adaptive_correction/blob/bbe2cccb0cd8bf6b94cb1b9863ab520c235564b8/filters/outlier_detection.py",
+      "blob_sha": "5f95b550027a1e2f3431eabe361ee619e472b096"
+    },
+    {
+      "url": "https://github.com/shuoli-roy/rppg_adaptive_correction/blob/bbe2cccb0cd8bf6b94cb1b9863ab520c235564b8/filters/index_filter.py",
+      "blob_sha": "284a8990e37818872068cb4e1fd0091fa29b5887"
+    },
+    {
+      "url": "https://github.com/shuoli-roy/rppg_adaptive_correction/blob/bbe2cccb0cd8bf6b94cb1b9863ab520c235564b8/filters/kalman_filter.py",
+      "blob_sha": "d949542c5ee1743febe9eaa37e237d96249cece3"
+    }
+  ]
+}
