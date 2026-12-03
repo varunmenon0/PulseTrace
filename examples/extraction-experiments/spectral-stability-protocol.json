@@ -1,0 +1,31 @@
+{
+  "version": 1,
+  "purpose": "Test short-window spectral averaging without changing live behavior or fitting to a reported human heart rate",
+  "spectra": ["baseline", "welch_two", "dpss_three"],
+  "definitions": {
+    "baseline": "Existing Welch: min(central length, floor(10*fs)) samples, default 50% overlap and 4x FFT padding",
+    "welch_two": "Two Hann segments, length floor(2*N/3), overlap 2*length-N; both ends of the same central waveform covered; 4x FFT padding",
+    "dpss_three": "Three equally averaged density periodograms; periodic DPSS NW=2, Kmax=3, norm=2; full central waveform; 4x FFT padding"
+  },
+  "methods": ["pos", "green"],
+  "seconds": 12,
+  "rates_bpm": [48, 84, 126, 174],
+  "fps": [15, 30],
+  "base_colors": [[170, 130, 100], [100, 80, 60], [70, 55, 48]],
+  "relative_pulse_colors": [[0.004, 0.012, 0.002], [0.01, 0.014, 0.006], [0.012, 0.004, 0.009]],
+  "profiles": ["clean", "common_light", "colored_light", "two_lights", "low_snr"],
+  "negative_controls": ["flat", "noise_only", "common_light", "colored_light", "two_lights"],
+  "seeds": [307, 509],
+  "relative_noise_std": 0.001,
+  "low_snr_relative_noise_std": 0.008,
+  "common_light": {"relative_amplitude": 0.04, "frequency_hz": 0.9},
+  "colored_light": {"relative_rgb": [0.04, 0.01, 0.03], "frequency_hz": 2.1},
+  "timing": {"jitter_seconds": 0.003, "drop_every_nth_frame": 53, "drop_index_remainder": 17},
+  "shared_processing": {"resampling": "Existing prepare_series", "source": "Existing POS or green", "detrend": "Existing linear detrend", "filter": "Existing fourth-order zero-phase 40-200 BPM", "edge_trim_seconds": 1, "minimum_seconds": 10, "max_gap_seconds": 0.25, "min_peak_fraction": 0.35, "peak_neighborhood_hz": 0.15, "disagreement_tolerance_bpm": 5},
+  "natural_sessions": ["webcam-face-skin-1", "webcam-face-skin-640-1", "webcam-face-primary-640-1"],
+  "natural_pairing": "Replay archived reset boundaries, original selected intervals, quality exclusions, timing and cutoff; compare larger-face POS/green on identical RGB inputs. Verify baseline against original diagnostic fields before variants. Keep every finalized window, including unavailable windows.",
+  "scoring": "Separate synthetic pulse-present coverage, returned errors, wrong displays over 5 BPM and common-accepted errors from no-pulse spurious candidates/displays. Natural sessions have no synchronized per-window reference and receive no accuracy scores. Do not choose spectra using closeness to a manual average.",
+  "promotion": "No automatic live promotion. More natural candidates is insufficient. Compare synthetic correct-display coverage, wrong-display counts and no-pulse displays against baseline and disclose resolution/bandwidth changes. Any tradeoff or unresolved natural validation blocks a default change.",
+  "limitations": "Known synthetic families with new noise seeds are development stress tests, not a clinical holdout. Spectral concentration changes with estimator bandwidth; the unchanged 0.35 gate is not calibrated confidence. Overlapping natural windows are dependent. No recordings or private reports are committed.",
+  "sources": ["https://docs.scipy.org/doc/scipy/reference/generated/scipy.signal.welch.html", "https://docs.scipy.org/doc/scipy/reference/generated/scipy.signal.windows.dpss.html"]
+}
