@@ -74,7 +74,7 @@ def pulse_source(rgb, fs, method="pos"):
 
 def analyze(time, rgb, *, method="pos", low_bpm=40.0, high_bpm=200.0,
             min_seconds=10.0, max_gap=0.25, _source=None, _support=None, _postprocess=None,
-            min_peak_fraction=0.35):
+            min_peak_fraction=0.35, _spectrum=None):
     if isinstance(min_peak_fraction,(bool,np.bool_)) or not np.isfinite(min_peak_fraction) or not 0<=min_peak_fraction<=1:
         raise ValueError('min_peak_fraction must be a finite fraction from 0 to 1')
     grid, uniform, fs, missing, warnings = prepare_series(
@@ -113,10 +113,20 @@ def analyze(time, rgb, *, method="pos", low_bpm=40.0, high_bpm=200.0,
     if len(central) < 8:
         raise ValueError("Too few samples after trimming filter edges")
     nperseg = min(len(central), max(8, int(10 * fs)))
-    frequencies, power = signal.welch(central, fs=fs, nperseg=nperseg,
-                                      nfft=max(nperseg, 4 * nperseg))
+    if _spectrum is None:
+        frequencies, power = signal.welch(central, fs=fs, nperseg=nperseg,
+                                          nfft=max(nperseg, 4 * nperseg))
+    else:
+        frequencies,power=(np.asarray(v,float) for v in _spectrum(central,fs))
+        if (frequencies.ndim!=1 or power.shape!=frequencies.shape or len(power)<3 or
+            not np.isfinite(frequencies).all() or not np.isfinite(power).all() or
+            np.any(np.diff(frequencies)<=0) or frequencies[0]<0 or frequencies[-1]>fs/2+1e-9 or
+            (power<0).any()):
+            raise ValueError('Research spectrum must contain ordered frequencies and finite nonnegative power')
+        warnings.append('Research spectral estimator; original waveform, filtering and support retained')
     band = (frequencies >= low_bpm / 60) & (frequencies <= high_bpm / 60)
     f, p = frequencies[band], power[band]
+    if len(p)<3:raise ValueError('Spectrum does not cover the heart-rate band')
     peak = int(np.argmax(p))
     # Interpolate log PSD peak without implying resolution beyond window length.
     peak_hz = f[peak]
