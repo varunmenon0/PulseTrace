@@ -362,7 +362,10 @@ def preview_frame(bgr, points, state, now, background=None):
     text(draw, 'Latest window signal clarity' if retained else 'Quality reflects signal clarity', (730, 560), 14, '#6E6E73')
     if scan is not None:
         text(draw,scan['controls_label'],(730,590),13,'#6E6E73')
-    text(draw, 'Keep still in steady, diffuse light', (40, 630), 17, '#6E6E73')
+    guidance=state.get('capture_guidance')
+    tip='Keep still in steady, diffuse light' if guidance is None else guidance['message']
+    if state['status']=='capture_stalled':tip='Waiting for camera frames'
+    text(draw,tip,(40,630),17,'#6E6E73' if guidance is None or guidance['reason'] is None else '#9A681B')
     if background is not None:
         label='Recording selected background' if background['status']=='available' else dict(
             face_not_tracked='Background paused · face not tracked',
@@ -398,6 +401,8 @@ def webcam(tracker, output, *, device=0, sampling='fractional', method='pos', co
         raise ValueError('Choose a new output folder for the paired face sampling capture')
     from .display_hold import HoldLastEstimate
     display=HoldLastEstimate(hold_seconds)
+    from .capture_guidance import CaptureGuidance,CONFIG as GUIDANCE_CONFIG
+    guidance=CaptureGuidance();latest_guidance=None
     engine = PulseStream(method=method, consensus=consensus, window_policy=window_policy,
                          agreement_policy=agreement_policy,min_peak_fraction=min_peak_fraction,primary_source=primary_source,
                          stability_policy=stability_policy, comparison_diagnostics=comparison_diagnostics,
@@ -418,6 +423,7 @@ def webcam(tracker, output, *, device=0, sampling='fractional', method='pos', co
             capture_pipeline='independent_latest_frame', capture_timing_version=1,
             timing='Independent acquisition; monotonic frame-read completion times, not camera exposure timestamps')
     metadata['patch_measurements'] = bool(sampler.patches)
+    metadata['capture_guidance']=GUIDANCE_CONFIG
     if hold_seconds:metadata['display_hold']=display.configuration()
     metadata['scan_preparation']=dict(minimum_face_seconds=prepare_seconds,camera_controls=camera_controls,
         discarded_before_measurement=True,progress='Preparation and first-window collection, not confidence')
@@ -465,6 +471,7 @@ def webcam(tracker, output, *, device=0, sampling='fractional', method='pos', co
                                     raise OSError(camera.error)
                                 break
                         else:
+                            latest_guidance=guidance.update(sample)
                             controls=camera.statistics().get('camera_controls',dict(status='off',adjusting=False))
                             signature={k:v for k,v in controls.items() if k!='observed_at_s'}
                             if signature!=last_controls:
@@ -477,9 +484,10 @@ def webcam(tracker, output, *, device=0, sampling='fractional', method='pos', co
                                 state=engine.state(sample.time)
                                 state.update(status='preparing',bpm=None,
                                     scan=preparation.presentation(engine,sample.time,controls))
+                                state['capture_guidance']=latest_guidance
                                 if last_state is None:
                                     emit(dict(type='state',source_time_s=sample.time,**state))
-                                last_state=('preparing',engine.session,None)
+                                last_state=('preparing',engine.session,None,latest_guidance['reason'])
                             if not prepared:
                                 # Preview still runs during preparation. These samples
                                 # never enter the archive or estimator, so replay has
@@ -519,11 +527,15 @@ def webcam(tracker, output, *, device=0, sampling='fractional', method='pos', co
                         if not preparation.ready:
                             state.update(status='preparing',bpm=None)
                         state=display.update(state,now)
-                        key = (state['status'], state['session'], state['bpm'])
+                        if latest_guidance is not None:state['capture_guidance']=latest_guidance
+                        key = (state['status'],state['session'],state['bpm'],
+                               None if latest_guidance is None else latest_guidance['reason'])
                         if key != last_state:
                             emit(dict(type='state', source_time_s=now, **state))
                             console=dict(status=state['status'],bpm=state['bpm'])
                             if state['status']=='retained':console['last_update_age_seconds']=state['held_estimate']['age_seconds']
+                            if latest_guidance is not None and latest_guidance['reason'] is not None:
+                                console['guidance']=latest_guidance['message']
                             print(json.dumps(console),flush=True)
                             last_state = key
                         if preview:

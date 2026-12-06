@@ -34,6 +34,9 @@ checks and continuous clean-support selection. The preview shows one BPM and
 a color-coded signal-quality percentage. The percentage measures spectral
 concentration, not probability of physiological accuracy. See
 [larger-face behavior and exact preservation checks](FACE_SKIN_PRIMARY.md).
+The preview also offers lighting/motion/framing hints based on existing sampled
+observations; these hints do not change heart-rate acceptance. See the
+[variable-capture review and browser control check](VARIABLE_CAPTURE_REVIEW.md).
 `--comparison-diagnostics` enables research-only patch/region calculations;
 `--primary-source patches` selects the original patch estimator. Neither changes
 settings to match an expected heart rate.
