@@ -107,3 +107,103 @@ and wheel builds passed. All 161 saved natural-video windows reproduced exactly
 and passed same-sample batch checks; the existing version-1 geometry recording
 also reproduced its original audit counts. These checks establish preservation
 and recording behavior, not natural-video screening accuracy.
+
+## Natural lighting comparison and research follow-up
+
+Reviewed December 6, 2026. The user confirmed a lighting change at approximately
+45 seconds while keeping head and camera fixed. The completed capture contains
+37 overlapping 12-second windows at two-second steps; these are not 37 independent
+trials. Hash checks, baseline replay and same-sample batch verification passed.
+The screened trace was recording-only throughout.
+
+| Same-frame result | Original mean | Screened mean |
+|---|---:|---:|
+| New displayed-policy estimates / 37 | 15 | 17 |
+| Spectral rejections | 14 | 13 |
+| POS/green disagreement flags | 8 | 7 |
+| Range of returned estimates | 49.1–85.6 BPM | 49.6–85.8 BPM |
+
+These are availability and candidate-range observations, not accuracy scores.
+The manual session approximation is not synchronized to individual windows and
+is not used to select a frequency. Windows ending by 45 seconds yielded 5/15
+original estimates; windows starting after 45 seconds yielded 7/16. Six windows
+straddled the planned change and are kept separate. Poor original results were
+already present before the observed illumination transition.
+
+Host acquisition averaged 29.94 reads/second, with no sample-queue drops or
+session resets, four frames replaced before sampling and about 10.2 ms mean
+tracking/sampling time. No windows had buffered motion/area exclusions. These
+measurements do not indicate processing overload or excessive motion abstention;
+they do not prove unique sensor exposures or accurate tissue tracking.
+
+The mean pixel-removal fractions were 1.57% clipped, 0.62% dark and 2.87% outside
+the chroma bounds. Median retention was 95.14%. Color steps reached about 31%
+between adjacent sampled frames during the transition around 38–44 seconds;
+the classification-flip fraction reached 33.4%. The screened trace still showed
+unstable candidates. These observations do not establish whether a particular
+candidate was caused by illumination, exposure processing or mask changes.
+
+Ten of the 15 accepted original estimates lacked a usable green candidate.
+The existing disagreement flag only withholds a POS candidate when a second
+candidate exists and conflicts; absence of conflict is not independent
+confirmation. Both methods use the same camera pixels. The percentage is power
+concentration around the selected peak, not probability of a human pulse or
+measurement accuracy. Retaining a previous displayed value does not validate it.
+
+The core signal, face-skin, recovery, streaming, regional-quality and agreement
+source files are byte-identical to pre-screening commit `c08c628`. The research
+follow-up changes no runtime code, parameters, source selection or display rules.
+
+### What the literature supports
+
+- The original [POS paper](https://pure.tue.nl/ws/portalfiles/portal/31563684/TBME_00467_2016_R1_preprint.pdf)
+  assumes a single light spectrum that stays constant and describes vulnerability
+  to inhomogeneous illumination spectra. Its benchmark SNR uses a separate
+  contact reference to locate the cardiac frequency, unlike concentration around
+  a camera-selected peak. This supports investigating photometric contamination;
+  it does not identify the lamp spectrum in this recording.
+- [Robust heart rate from fitness videos](https://pure.tue.nl/ws/files/64005783/wangrobu2017.pdf)
+  studies multiple light sources and specular disturbances, and shows why very
+  low intensity and clipping are both problematic. Removing a few saturated
+  pixels cannot correct every form of illumination interference.
+- [Dedicated Exposure Control for Remote Photoplethysmography](https://doi.org/10.1109/ACCESS.2020.3003548)
+  experimentally studies exposure optimization at 30 FPS. Related
+  [smartphone camera calibration research](https://www.frontiersin.org/journals/digital-health/articles/10.3389/fdgth.2023.1301019/full)
+  identifies nonlinear camera processing as a measurement issue. The latter is
+  contact camera PPG; applying its mechanisms to this MacBook is a hypothesis,
+  not a demonstrated diagnosis.
+- The controlled [lighting/frame-rate study](https://www.mdpi.com/1424-8220/21/24/8357)
+  found light direction mattered and HRV metrics changed little above 30 FPS in
+  its setup. It involved only three young men and focused on beat intervals/HRV;
+  it is not evidence that all webcams work at 30 FPS or that 60 FPS fixes this run.
+- [Spatial-redundancy research](https://pure.tue.nl/ws/files/4010459/711744906924041.pdf)
+  uses motion-compensated skin measurements and spatial pruning. A stable face
+  box or smoothed overlay does not by itself establish consistent tissue/color
+  sampling. The current run has no independent image-motion diagnostic or saved
+  video to separate tracking error from actual local movement.
+
+Apple documents additional [video effects](https://support.apple.com/en-us/105117)
+that alter face lighting/framing. A read-only query after this recording found
+Studio Light, Portrait, Center Stage and background replacement disabled in the
+queried Python context. No capture session was opened. This does not reconstruct
+the historical capture state or the browser's separate state and is not evidence
+that an effect caused this failure.
+
+### Research decision
+
+Neither more returned numbers, a lower cutoff, holding old values nor a change
+in FPS establishes improved pulse recovery. The current evidence supports
+photometric/source ambiguity as a leading explanation and identifies limited
+pulse-validity evidence in the acceptance policy. It does not isolate camera ISP,
+lamp flicker, illumination spectrum, subpixel sampling or a specific algorithm
+error. The earlier filter, canonical-source and neural comparisons already
+failed to establish a general recovery fix; see
+[source fidelity](REFERENCE_SOURCES.md) and [recovery results](RECOVERY_RESULTS.md).
+
+Before another feature, the next validation milestone should separate camera
+input quality from algorithm correctness using the same recorded frames, an
+independently checked reference implementation and synchronized pulse reference.
+Keep the pipeline fixed and report wrong candidates as well as abstentions.
+Existing averages cannot reconstruct exposure history, lamp flicker, skin
+membership or alternative image processing. Detailed per-frame analysis and the
+diagnostic figure remain under ignored local outputs; no recordings are committed.
