@@ -397,6 +397,8 @@ def webcam(tracker, output, *, device=0, sampling='fractional', method='pos', co
         raise ValueError('Camera locking requires preparation; use --camera-controls off to skip it')
     if face_sampling_comparison and primary_source!='face-skin':
         raise ValueError('Face sampling comparison requires the larger-face primary source')
+    if face_sampling_comparison and (method!='pos' or agreement_policy!='flag' or stability_policy!='off'):
+        raise ValueError('Face sampling comparison requires POS, agreement flag and stability off')
     if face_sampling_comparison and Path(output).exists():
         raise ValueError('Choose a new output folder for the paired face sampling capture')
     from .display_hold import HoldLastEstimate
@@ -445,9 +447,8 @@ def webcam(tracker, output, *, device=0, sampling='fractional', method='pos', co
             source_sha256=hashlib.sha256(Path(tracking_observer.__file__).read_bytes()).hexdigest())
     tracking_counts={}
     if face_sampling_comparison:
-        from .face_sampling import CONFIG
         import hashlib
-        metadata['face_sampling_comparison']=dict(file='face-sampling.jsonl',configuration=CONFIG)
+        metadata['face_sampling_comparison']=dict(file='face-sampling.jsonl',configuration=sampler.face_comparison.configuration)
     preparation_samples=0
     with event_log(output, metadata) as emit, SampleWriter(Path(output)/'samples.jsonl', metadata) as archive, \
             ((Path(output)/'tracking.jsonl').open('w') if tracking_diagnostics else nullcontext(None)) as tracking_log, \

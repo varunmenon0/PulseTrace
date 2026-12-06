@@ -122,7 +122,9 @@ face support, with the unchanged mean as its paired baseline. The current mask
 excludes eyes and mouth geometrically but does not screen clipped or non-skin
 pixels. This is a candidate mechanism to test, not an established cause of the
 disturbed recording. Stored RGB means cannot reconstruct those pixel choices;
-a future optional capture must sample both on the same frames. Keep filters,
+the [optional skin/glare profile](SKIN_GLARE_COMPARISON.md) samples both on the
+same frames and records changing membership. Its synthetic checks exposed a
+selection-induced false pulse, so it remains diagnostic. Keep filters,
 motion exclusions, window support and decision thresholds identical, and check
 whether mask membership changes introduce their own temporal color artifacts.
 

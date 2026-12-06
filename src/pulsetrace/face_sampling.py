@@ -1,4 +1,4 @@
-"""Optional paired geometry-only sampling; does not change the live face mask."""
+"""Optional paired sampling profiles; does not change the live face mask."""
 import cv2
 import numpy as np
 
@@ -9,6 +9,13 @@ CONFIG=dict(version=1,subdivisions=4,min_cutoff_hz=1.,beta=20.,derivative_cutoff
     source='https://gery.casiez.net/1euro/',use='Recording only; baseline tracker and pulse decisions unchanged')
 HOLES=((33,160,158,133,153,144),(362,385,387,263,373,380),
        (61,40,37,0,267,270,291,321,314,17,84,91))
+
+
+def protocol(configuration):
+    from .skin_screening import CONFIG as SCREEN_CONFIG,METHODS as SCREEN_METHODS
+    if configuration==CONFIG:return CONFIG,METHODS
+    if configuration==SCREEN_CONFIG:return SCREEN_CONFIG,SCREEN_METHODS
+    raise ValueError('Unknown paired sampling configuration')
 
 
 def missing(reason):
@@ -45,12 +52,21 @@ def fractional_skin(bgr,points,*,exclusion_points=None):
 
 
 class FaceSamplingComparison:
-    def __init__(self):self.reset()
+    def __init__(self,profile='geometry'):
+        if profile is True:profile='geometry'  # Existing Python and CLI callers.
+        if profile not in ('geometry','skin-glare'):raise ValueError('Unknown face sampling profile')
+        self.screening=None;self.configuration=CONFIG;self.methods=METHODS
+        if profile=='skin-glare':
+            from .skin_screening import SkinGlareComparison,CONFIG as SCREEN_CONFIG,METHODS as SCREEN_METHODS
+            self.screening=SkinGlareComparison();self.configuration=SCREEN_CONFIG;self.methods=SCREEN_METHODS
+        self.reset()
 
     def reset(self):
         self.previous=None;self.filtered=None;self.velocity=None;self.time=None;self.shape=None
+        if self.screening is not None:self.screening.reset()
 
     def sample(self,bgr,points,time):
+        if self.screening is not None:return self.screening.sample(bgr,points,time)
         if not np.isfinite(time):raise ValueError('Comparison timestamp must be finite')
         if self.time is not None and time<=self.time:raise ValueError('Comparison timestamps must increase')
         if points is None:

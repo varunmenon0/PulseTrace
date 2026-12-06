@@ -75,8 +75,8 @@ def main(argv=None):
     live.add_argument('--update-seconds',type=float,choices=[2.,6.],default=2.,help='Rolling result refresh interval; each window remains 12 seconds')
     live.add_argument('--hold-seconds',type=float,default=6.,
                       help='Maximum age of a retained accepted estimate during brief signal gaps; 0 disables (default: 6 seconds)')
-    live.add_argument('--face-sampling-comparison',action='store_true',
-                      help='Record paired fractional/stabilized face means on the same frames; keep live BPM unchanged')
+    live.add_argument('--face-sampling-comparison',nargs='?',choices=['geometry','skin-glare'],const='geometry',default=False,
+                      help='Record a same-frame comparison: geometry (default) or skin-glare; keep live BPM unchanged')
     live.add_argument('--background-roi',nargs=4,type=float,metavar=('X','Y','WIDTH','HEIGHT'),
                       help='Record an independent background rectangle (image fractions); no live screening')
     live.add_argument('--tracking-diagnostics',action='store_true',
@@ -125,6 +125,8 @@ def main(argv=None):
     if args.command=='webcam':
         if args.face_sampling_comparison and args.primary_source!='face-skin':
             parser.error('Face sampling comparison requires --primary-source face-skin')
+        if args.face_sampling_comparison and (args.method!='pos' or args.agreement_policy!='flag' or args.stability_policy!='off'):
+            parser.error('Face sampling comparison requires POS, agreement flag and stability off')
         import math
         if not math.isfinite(args.prepare_seconds) or not 0<=args.prepare_seconds<=30:
             parser.error('Preparation time must be between 0 and 30 seconds')

@@ -32,7 +32,7 @@ class FrameSampler:
         self.sampling, self.min_pixels, self.patches = sampling, min_pixels, patches
         self.face_skin_diagnostic=face_skin_diagnostic
         from .face_sampling import FaceSamplingComparison
-        self.face_comparison=FaceSamplingComparison() if face_sampling_comparison else None
+        self.face_comparison=FaceSamplingComparison(face_sampling_comparison) if face_sampling_comparison else None
         from .background import validate_roi
         self.background_roi=None if background_roi is None else validate_roi(background_roi)
         from .tracking_observer import TrackingObserver

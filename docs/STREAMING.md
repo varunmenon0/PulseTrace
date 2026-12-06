@@ -37,6 +37,8 @@ concentration, not probability of physiological accuracy. See
 The preview also offers lighting/motion/framing hints based on existing sampled
 observations; these hints do not change heart-rate acceptance. See the
 [variable-capture review and browser control check](VARIABLE_CAPTURE_REVIEW.md).
+The optional [skin/glare comparison](SKIN_GLARE_COMPARISON.md) records one extra
+trace on identical frames without changing the live estimate.
 `--comparison-diagnostics` enables research-only patch/region calculations;
 `--primary-source patches` selects the original patch estimator. Neither changes
 settings to match an expected heart rate.

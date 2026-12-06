@@ -19,10 +19,11 @@ def fixture():
     return image,points
 
 
-def test_comparison_preserves_every_baseline_measurement_and_inputs():
+@pytest.mark.parametrize('profile',[True,'skin-glare'])
+def test_comparison_preserves_every_baseline_measurement_and_inputs(profile):
     image,points=fixture();original=points.copy()
     a=FrameSampler(face_skin_diagnostic=True,patches=False)
-    b=FrameSampler(face_skin_diagnostic=True,patches=False,face_sampling_comparison=True)
+    b=FrameSampler(face_skin_diagnostic=True,patches=False,face_sampling_comparison=profile)
     for t in (0,.03,.06):
         left,right=a.sample(image,points,t),b.sample(image,points,t)
         for field in ('rgb','pixels','geometry','patch_rgb','patch_pixels'):
@@ -138,7 +139,8 @@ def test_invalid_comparison_cli_source_fails_before_tracker(monkeypatch):
     with pytest.raises(SystemExit):main(['webcam','--model','missing.task','--primary-source','patches','--face-sampling-comparison'])
 
 
-def test_webcam_flag_writes_paired_consumed_samples_and_audits_them(audit,tmp_path,monkeypatch,capsys):
+@pytest.mark.parametrize('profile',['geometry','skin-glare'])
+def test_webcam_flag_writes_paired_consumed_samples_and_audits_them(audit,tmp_path,monkeypatch,capsys,profile):
     import queue,threading
     import pulsetrace.capture as capture
     import pulsetrace.tracking as tracking
@@ -163,11 +165,15 @@ def test_webcam_flag_writes_paired_consumed_samples_and_audits_them(audit,tmp_pa
         def statistics(self):return dict(backend='mock')
     monkeypatch.setattr(capture,'CameraSession',Camera);monkeypatch.setattr(tracking,'FaceTracker',Tracker)
     folder=tmp_path/'capture'
-    assert main(['webcam','--model','fixture.task','--no-preview','--face-sampling-comparison','--output',str(folder)])==0
+    option=[] if profile=='geometry' else [profile]
+    assert main(['webcam','--model','fixture.task','--no-preview','--face-sampling-comparison',*option,'--output',str(folder)])==0
     summary=json.loads((folder/'stream-summary.json').read_text())
     lines=(folder/'face-sampling.jsonl').read_text().splitlines()
     assert len(lines)-1==summary['saved_samples']
     result=audit.run(folder/'samples.jsonl',tmp_path/'analysis')
     assert result['baseline_reproduced'] and result['batch_parity']['passed']
-    assert result['counts']['baseline']==result['counts']['fractional']==result['counts']['stabilized_fractional']
+    assert all(counts==result['counts']['baseline'] for counts in result['counts'].values())
+    if profile=='skin-glare':
+        assert result['screening_statistics']['available_samples']==summary['saved_samples']
+        assert result['screening_statistics']['retained_fraction']['median']==1
     capsys.readouterr()

@@ -4,6 +4,11 @@ This optional experiment on `codex/rppg-recovery` records three color traces
 from each consumed frame. The original mask still supplies the live BPM. No
 change is merged into `main`.
 
+Use `--face-sampling-comparison skin-glare` for the separate
+[single-alternative skin/glare experiment](SKIN_GLARE_COMPARISON.md). Omitting
+the profile name retains the geometry experiment described here. Its version-1
+recordings and audit remain supported.
+
 - **Baseline:** current larger-face mask and current tracking.
 - **Fractional:** approximate pixel coverage from a cropped 4× mask, without
   resizing or temporally filtering the camera's RGB values.
