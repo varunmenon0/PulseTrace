@@ -48,10 +48,10 @@ Public sources stay under ignored local outputs; none is imported or bundled.
 | Presentation | Repeated-candidate checks, retained numbers, setup and uneven-light prompts |
 | Controls | Conditional zoom, exposure-compensation and manual-mode requests; failures caught; no lock readback verification found |
 
-This is a static source audit, not a reproduction, camera test, accuracy result
-or network privacy audit. An animated face mesh is not evidence that captured
-RGB was geometrically stabilized. Camera capabilities on this Mac still require
-direct browser measurement.
+This is a static source audit, not a reproduction, accuracy result or network
+privacy audit. An animated face mesh is not evidence that captured RGB was
+geometrically stabilized. The separate user-run browser probe below measures
+the reported capabilities of one browser/camera combination.
 
 ## Changes made now
 
@@ -96,13 +96,39 @@ The optional `node tools/camera-probe/probe.test.cjs` checks lifecycle cleanup,
 pending-permission cancellation, field reporting and FPS calculations with
 mocked devices. This is separate from a real browser/hardware check.
 
+### User-run browser result, December 6, 2026
+
+The supplied report showed actual track settings of 1280×720 at 30 FPS and
+30 delivered video frames per second over 18.6 seconds. The advertised frame-rate
+maximum was 30. Exposure mode, white-balance mode, focus mode and zoom were
+unreported; the three manual-mode entries were null, not false. This is evidence
+for delivered 720p/30 in that browser/camera combination, not verification of
+unique sensor exposures or manual-lock support. It does not establish limits of
+other cameras, drivers or browsers.
+
+The reviewed browser widget conditions its manual-mode and zoom requests on
+capabilities that this report did not expose. Camera locking therefore cannot
+currently be assumed as an available improvement here. Earlier, better webcam
+recordings also reported the OpenCV 15-FPS property alongside approximately
+30 host reads per second; that discrepancy does not distinguish the disturbed
+recording. The browser result does not settle the native backend's exposure
+cadence. Leave the live FPS and camera-control policy unchanged.
+
 ## Next algorithmic comparisons
 
 Treat camera controls as supported only after capability and readback evidence.
-Compare native-detail framing, skin/glare screening and regional robustness
-separately on paired source frames. Digital enlargement does not create new
-source samples; image warping/resampling changes how colors are combined, so a
-stabilized preview alone cannot establish improved rPPG. Keep the current mask
-until a candidate improves both availability and independently measured errors
-without losing existing useful results. More retained displays do not count as
-new measurements.
+Prioritize a single skin/glare-screening comparison inside the existing larger
+face support, with the unchanged mean as its paired baseline. The current mask
+excludes eyes and mouth geometrically but does not screen clipped or non-skin
+pixels. This is a candidate mechanism to test, not an established cause of the
+disturbed recording. Stored RGB means cannot reconstruct those pixel choices;
+a future optional capture must sample both on the same frames. Keep filters,
+motion exclusions, window support and decision thresholds identical, and check
+whether mask membership changes introduce their own temporal color artifacts.
+
+Compare native-detail framing and regional robustness separately. Digital
+enlargement does not create new source samples; image warping/resampling changes
+how colors are combined, so a stabilized preview alone cannot establish improved
+rPPG. Keep the current mask until a candidate improves both availability and
+independently measured errors without losing existing useful results. More
+retained displays do not count as new measurements.
