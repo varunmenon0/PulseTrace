@@ -118,7 +118,7 @@ def provenance():
         source_sha256={name:hashlib.sha256((root/name).read_bytes()).hexdigest() for name in
                        ('signal.py','regional_quality.py','streaming.py','sampling.py','agreement.py',
                         'capture.py','tracking.py','background.py','lighting.py','face_skin.py','recovery.py','live_stability.py','subpixel.py',
-                        'camera_controls.py','scan_preparation.py','display_hold.py')})
+                        'camera_controls.py','scan_preparation.py','display_hold.py','face_sampling.py')})
 
 
 def validate_face_skin_config(metadata):

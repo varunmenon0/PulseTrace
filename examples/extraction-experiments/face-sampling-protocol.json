@@ -1,0 +1,18 @@
+{
+  "version": 1,
+  "purpose": "Paired recording-only test of larger-face mask stability, without changing live estimation",
+  "variants": ["baseline", "fractional", "stabilized_fractional"],
+  "baseline": "Unchanged integer-rounded convex hull and existing eroded outline/eye/mouth exclusions",
+  "fractional": "4x cropped supersampled coverage, native RGB values, one-pixel outline erosion and two-pixel hole dilation",
+  "stabilized_fractional": "Same fractional sampler; One Euro filtering of frame-normalized boundary landmarks only, using min cutoff 1Hz, beta 20, derivative cutoff 1Hz; current unsmoothed eye/mouth exclusions",
+  "resets": "Missing/invalid face, image format change or timestamp gap greater than 0.25 seconds",
+  "tracking": "Original two-face ambiguity rejection retained; no second model, source switching or smoothed parent motion checks",
+  "comparison": "Same consumed source frames and timestamps, original parent motion exclusions and selected support, original POS/green, filters, band, cutoff and agreement policy. Missing alternative samples remain missing.",
+  "synthetic_checks": ["Uniform color and frame-color changes", "Fractional translation over spatial gradient", "Fixed alternating 0.4-pixel geometry jitter", "Eight-pixel translation response", "Rates 48,84,126,174 BPM plus separate no-pulse fixtures"],
+  "negative_motion_control": "Static spatial RGB gradient, no pulse, 0.4-pixel horizontal sinusoidal landmark motion at 2.1Hz; record every spurious candidate separately",
+  "negative_motion_fixture": {"size": [200,160], "bgr_base": [80,110,150], "x_gradient": [0.03,0.08,0.01], "y_gradient": [0.01,-0.02,0.02], "fps": 15, "seconds": 12.8, "geometry": "ControlledTracker; unused zero landmarks moved to image center"},
+  "selection": "No expected resting rate or manual BPM enters sampling or analysis. No parameter sweep or automatic live promotion. Report all rejected windows and capture timing.",
+  "privacy": "Optional numeric RGB/weighted-area sidecar only; no frames or full landmarks saved",
+  "limitations": "Supersampling approximates coverage, geometric smoothing can lag motion or alter sampled tissue, and observed spectrum concentration is not pulse validation. Existing RGB-only archives cannot reconstruct alternative masks.",
+  "sources": ["https://gery.casiez.net/1euro/", "https://developers.google.com/edge/mediapipe/solutions/vision/face_landmarker?tab=Python"]
+}

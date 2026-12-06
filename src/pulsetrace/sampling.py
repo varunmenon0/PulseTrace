@@ -20,16 +20,19 @@ class Sample:
     background: dict | None = None
     tracking_observation: dict | None = None  # Exported separately; not part of the RGB archive schema.
     face_skin: dict | None = None
+    face_sampling_comparison: dict | None = None  # Separate optional numeric sidecar.
 
 
 class FrameSampler:
-    def __init__(self, *, sampling="fractional", min_pixels=30, patches=True, background_roi=None,tracking_diagnostics=False,face_skin_diagnostic=False):
+    def __init__(self, *, sampling="fractional", min_pixels=30, patches=True, background_roi=None,tracking_diagnostics=False,face_skin_diagnostic=False,face_sampling_comparison=False):
         if sampling not in ("landmarks", "template", "fractional"):
             raise ValueError("Unknown sampling mode")
         if min_pixels < 1:
             raise ValueError("min_pixels must be positive")
         self.sampling, self.min_pixels, self.patches = sampling, min_pixels, patches
         self.face_skin_diagnostic=face_skin_diagnostic
+        from .face_sampling import FaceSamplingComparison
+        self.face_comparison=FaceSamplingComparison() if face_sampling_comparison else None
         from .background import validate_roi
         self.background_roi=None if background_roi is None else validate_roi(background_roi)
         from .tracking_observer import TrackingObserver
@@ -49,6 +52,7 @@ class FrameSampler:
         changed = self.shape is not None and self.shape != bgr.shape
         from .face_skin import sample_face_skin
         face_skin=sample_face_skin(bgr,landmarks) if self.face_skin_diagnostic else None
+        comparison=None if self.face_comparison is None else self.face_comparison.sample(bgr,landmarks,time)
         observation=None if self.tracking_observer is None else self.tracking_observer.observe(bgr,landmarks,time)
         from .background import sample_background
         background=None if self.background_roi is None else sample_background(
@@ -98,7 +102,7 @@ class FrameSampler:
                 self.previous[name] = None
         self.previous_time, self.masks, self.landmarks = time, masks, landmarks
         return Sample(float(time), values, counts, geometry, patch_rgb, patch_pixels,
-                      'camera_format_change' if changed else None,background,observation,face_skin)
+                      'camera_format_change' if changed else None,background,observation,face_skin,comparison)
 
 
 def samples_to_extraction(samples, metadata=None, *, include_patches=True):

@@ -379,7 +379,7 @@ def webcam(tracker, output, *, device=0, sampling='fractional', method='pos', co
            window_policy='continuous', seconds=None, preview=True, agreement_policy='flag', background_roi=None,
            tracking_diagnostics=False,min_peak_fraction=.35,face_skin_diagnostic=False,capture_size=(640,480),primary_source='face-skin',
            stability_policy='off', comparison_diagnostics=None, step_seconds=6.,
-           prepare_seconds=0., camera_controls='off', hold_seconds=0.):
+           prepare_seconds=0., camera_controls='off', hold_seconds=0., face_sampling_comparison=False):
     from .capture import CameraSession
     from .capture import validate_capture_size
     capture_size=validate_capture_size(capture_size)
@@ -392,6 +392,10 @@ def webcam(tracker, output, *, device=0, sampling='fractional', method='pos', co
         raise ValueError('Unknown camera controls policy')
     if camera_controls=='auto-lock' and prepare_seconds==0:
         raise ValueError('Camera locking requires preparation; use --camera-controls off to skip it')
+    if face_sampling_comparison and primary_source!='face-skin':
+        raise ValueError('Face sampling comparison requires the larger-face primary source')
+    if face_sampling_comparison and Path(output).exists():
+        raise ValueError('Choose a new output folder for the paired face sampling capture')
     from .display_hold import HoldLastEstimate
     display=HoldLastEstimate(hold_seconds)
     engine = PulseStream(method=method, consensus=consensus, window_policy=window_policy,
@@ -403,6 +407,7 @@ def webcam(tracker, output, *, device=0, sampling='fractional', method='pos', co
     face_skin_diagnostic=face_skin_diagnostic or primary_source=='face-skin'
     sampler = FrameSampler(sampling=sampling,background_roi=background_roi,tracking_diagnostics=tracking_diagnostics,
                            face_skin_diagnostic=face_skin_diagnostic,
+                           face_sampling_comparison=face_sampling_comparison,
                            patches=primary_source=='patches' or engine.comparison_diagnostics)
     last_state = None
     processing = 0.
@@ -433,9 +438,16 @@ def webcam(tracker, output, *, device=0, sampling='fractional', method='pos', co
         metadata['tracking_diagnostics']=dict(file='tracking.jsonl',configuration=TrackingObserver.configuration(),
             source_sha256=hashlib.sha256(Path(tracking_observer.__file__).read_bytes()).hexdigest())
     tracking_counts={}
+    if face_sampling_comparison:
+        from .face_sampling import CONFIG
+        import hashlib
+        metadata['face_sampling_comparison']=dict(file='face-sampling.jsonl',configuration=CONFIG)
     preparation_samples=0
     with event_log(output, metadata) as emit, SampleWriter(Path(output)/'samples.jsonl', metadata) as archive, \
-            ((Path(output)/'tracking.jsonl').open('w') if tracking_diagnostics else nullcontext(None)) as tracking_log:
+            ((Path(output)/'tracking.jsonl').open('w') if tracking_diagnostics else nullcontext(None)) as tracking_log, \
+            ((Path(output)/'face-sampling.jsonl').open('w') if face_sampling_comparison else nullcontext(None)) as comparison_log:
+        if comparison_log:
+            comparison_log.write(json.dumps(dict(type='face_sampling_session',**metadata['face_sampling_comparison']))+'\n')
         if tracking_log:
             tracking_log.write(json.dumps(dict(type='tracking_session',**metadata['tracking_diagnostics'],frames_saved=False))+'\n')
             tracking_log.flush()
@@ -481,6 +493,9 @@ def webcam(tracker, output, *, device=0, sampling='fractional', method='pos', co
                                     if cv2.waitKey(1)&0xFF in (27,ord('q')):break
                                 continue
                             archive.write(sample)
+                            if comparison_log:
+                                if sample.face_sampling_comparison is None:raise ValueError('Missing paired face sampling observation')
+                                comparison_log.write(json.dumps(sample.face_sampling_comparison,allow_nan=False)+'\n');comparison_log.flush()
                             if tracking_log:
                                 observation=sample.tracking_observation or dict(type='tracking_observation',time_s=sample.time,
                                     previous_time_s=None,status='unavailable',reason='observation_missing',regions={})
@@ -542,6 +557,10 @@ def webcam(tracker, output, *, device=0, sampling='fractional', method='pos', co
         summary['preparation_samples']=preparation_samples
         summary['scan_preparation']=metadata['scan_preparation']
         summary['preparation_outcome']=preparation.phase
+        if comparison_log:
+            summary['face_sampling_comparison']=dict(metadata['face_sampling_comparison'],
+                samples_sha256=hashlib.sha256((Path(output)/'samples.jsonl').read_bytes()).hexdigest(),
+                log_sha256=hashlib.sha256((Path(output)/'face-sampling.jsonl').read_bytes()).hexdigest())
         if metadata.get('face_skin_diagnostic'):
             summary['face_skin_diagnostic']=dict(finalized_windows=engine.face_skin_windows,
                 candidate_windows=engine.face_skin_candidates,applied_to_primary=engine.primary_source=='face-skin')

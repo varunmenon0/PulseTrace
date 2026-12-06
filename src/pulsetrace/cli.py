@@ -75,6 +75,8 @@ def main(argv=None):
     live.add_argument('--update-seconds',type=float,choices=[2.,6.],default=2.,help='Rolling result refresh interval; each window remains 12 seconds')
     live.add_argument('--hold-seconds',type=float,default=6.,
                       help='Maximum age of a retained accepted estimate during brief signal gaps; 0 disables (default: 6 seconds)')
+    live.add_argument('--face-sampling-comparison',action='store_true',
+                      help='Record paired fractional/stabilized face means on the same frames; keep live BPM unchanged')
     live.add_argument('--background-roi',nargs=4,type=float,metavar=('X','Y','WIDTH','HEIGHT'),
                       help='Record an independent background rectangle (image fractions); no live screening')
     live.add_argument('--tracking-diagnostics',action='store_true',
@@ -121,6 +123,8 @@ def main(argv=None):
     if args.command in ('webcam','replay','replay-samples') and args.stability_policy=='flag' and args.primary_source=='patches':
         parser.error('The stability policy requires --primary-source face-skin')
     if args.command=='webcam':
+        if args.face_sampling_comparison and args.primary_source!='face-skin':
+            parser.error('Face sampling comparison requires --primary-source face-skin')
         import math
         if not math.isfinite(args.prepare_seconds) or not 0<=args.prepare_seconds<=30:
             parser.error('Preparation time must be between 0 and 30 seconds')
@@ -179,7 +183,8 @@ def main(argv=None):
                                          preview=not args.no_preview,background_roi=args.background_roi,
                                          tracking_diagnostics=args.tracking_diagnostics,capture_size=args.capture_size,
                                          prepare_seconds=args.prepare_seconds,camera_controls=args.camera_controls,
-                                         step_seconds=args.update_seconds,hold_seconds=args.hold_seconds, **options)
+                                         step_seconds=args.update_seconds,hold_seconds=args.hold_seconds,
+                                         face_sampling_comparison=args.face_sampling_comparison, **options)
             print(json.dumps(summary, indent=2))
             return 0 if summary['estimated_windows'] else 2
         if args.command == "segments":

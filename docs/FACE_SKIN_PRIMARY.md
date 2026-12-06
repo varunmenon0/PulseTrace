@@ -210,3 +210,7 @@ The current archives lack independent background light and image-motion traces,
 so they cannot identify a unique lighting or sampling cause. The next
 [diagnostic recording](LIGHTING_REFERENCE.md#audit-a-recorded-session-without-the-camera)
 collects those observations without adding a live veto or another estimator.
+
+The optional [paired mask experiment](FACE_SAMPLING_COMPARISON.md) now records
+fractional and stabilized larger-face sampling on the same frames. It keeps the
+current mask as the live source until a paired evaluation supports a change.
