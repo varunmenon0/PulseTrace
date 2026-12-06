@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "purpose": "Recording-only paired pixel-screening test inside the unchanged larger-face outline",
+  "profile": "skin-glare",
+  "variants": ["baseline", "skin_glare"],
+  "baseline": "Original integer-rounded facial hull, 3x3 erosion, original eye/mouth holes and 5x5 hole dilation; original RGB mean",
+  "screening": {
+    "max_channel_inclusive": 250,
+    "min_luma_inclusive": 35,
+    "cb_inclusive": [77, 127],
+    "cr_inclusive": [133, 173],
+    "conversion": "Full-range BT.601: Y=.299R+.587G+.114B; Cb=128-.168736R-.331264G+.5B; Cr=128+.5R-.418688G-.081312B",
+    "minimum_retained_pixels": 30,
+    "membership": "Recompute from each native frame; no RGB resampling, temporal smoothing, cached color membership, new regions or adaptive thresholds"
+  },
+  "diagnostics": "Record original/retained pixel counts, disjoint clipped/dark/chroma rejection counts and classification flips over consecutive overlapping original masks. Reset flip history after face loss, invalid inputs, format changes or gaps over .25s. Image-coordinate flips do not track individual skin points.",
+  "comparison": "Identical consumed frames, original selected support and motion exclusions, POS/green, resampling, filters, band, cutoff and agreement policy. Missing alternatives remain missing; no shortened support or fallback.",
+  "synthetic_checks": ["Uniform warm colors at multiple brightness levels", "Exact clipping/luma/chroma boundaries", "Mixed skin-like, clipped, dark and non-skin pixels", "No stale selection after face loss/gap/format change", "Fixed-geometry pulse modulation at 48,84,126,174 BPM", "Separate flat, threshold-crossing and moving-glare controls with no pulse"],
+  "selection": "No expected/manual BPM input, parameter sweep, source switching or default promotion. Log every candidate and rejection, including pulse-absent false candidates.",
+  "privacy": "Only numeric RGB/count diagnostics saved; no frames, face crops or facial landmark arrays",
+  "limitations": "Fixed chroma/luma thresholds can exclude valid skin under different pigmentation, white balance or illumination. Unsaturated glare can survive. Dynamic membership can introduce false periodic signals. No accuracy or availability improvement is established by implementation checks.",
+  "sources": ["https://bodly.app/_next/static/chunks/4028-72ec145f3488da73.js", "https://github.com/phuselab/pyVHR/blob/a6270f04a97f05a13d145dd0a5e8c8df48d8bd62/pyVHR/extraction/sig_extraction_methods.py"]
+}
