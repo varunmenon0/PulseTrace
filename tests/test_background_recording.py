@@ -123,6 +123,38 @@ def test_cli_rejects_invalid_background_roi_before_loading_tracker(monkeypatch):
     with pytest.raises(SystemExit):main(['webcam','--model','missing.task','--background-roi','.9','0','.2','.2'])
 
 
+@pytest.mark.parametrize('light_bpm',[None,72.,126.])
+def test_lighting_audit_retains_background_peaks_for_withheld_two_second_windows(audit,tmp_path,light_bpm):
+    from test_face_skin_live import paired_samples,CONFIG
+    from pulsetrace.streaming import PulseStream
+    from pulsetrace.live import configuration
+    engine=PulseStream(primary_source='face-skin',agreement_policy='flag',step_seconds=2)
+    source=tmp_path/'capture/samples.jsonl';events=source.with_name('stream.jsonl');readings=[]
+    meta=dict(configuration=configuration(engine),face_skin_diagnostic=CONFIG,
+              background_reference=dict(roi=[0,0,.2,.2]),synthetic=True)
+    with SampleWriter(source,meta) as writer:
+        for sample in paired_samples():
+            # No pulse in the face; a background frequency is never a fallback BPM.
+            sample.face_skin['rgb'][:]=100
+            wave=0 if light_bpm is None else np.sin(2*np.pi*light_bpm/60*sample.time)
+            sample.background=dict(status='available',reason=None,rgb=np.full(3,100.)+wave*np.array([2.,1.,3.]),
+                                   pixels=400,bounds=[0,0,20,20])
+            writer.write(sample);readings.extend(engine.push(sample))
+    original=''.join(json.dumps(r.to_dict())+'\n' for r in readings);events.write_text(original)
+    report=audit.run(source,events,tmp_path/'audit')
+    assert len(report['windows'])==4 and report['background_spectra_version']==1
+    for row in report['windows']:
+        assert row['original_bpm'] is None and row['screen']['status']=='no_candidate'
+        assert row['screen']['bpm'] is None and row['background_analysis_grid_verified']
+        for spectral in row['background_spectra'].values():
+            if light_bpm is None:
+                assert spectral==dict(band_power_sum=0.,peaks=[])
+            else:
+                assert spectral['band_power_sum']>0
+                assert spectral['peaks'][0]['bpm']==pytest.approx(light_bpm,abs=2)
+    assert events.read_text()==original
+
+
 @pytest.mark.parametrize('background_state',['complete','missing_final','dark'])
 def test_face_primary_audit_uses_final_raw_sample_beyond_resampled_endpoint(audit,tmp_path,background_state):
     from dataclasses import replace
@@ -148,9 +180,11 @@ def test_face_primary_audit_uses_final_raw_sample_beyond_resampled_endpoint(audi
     if background_state=='missing_final':
         assert result['screen']['status']=='reference_unavailable'
         assert result['background_sample_status_counts']['face_not_tracked']==1
+        assert result['background_spectra'] is None
     elif background_state=='dark':
         assert result['screen']['status']=='reference_unavailable'
         assert result['background_analysis_grid_verified'] is False
+        assert result['background_spectra'] is None
     else:
         assert result['background_analysis_grid_verified'] is True
 

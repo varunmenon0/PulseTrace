@@ -141,3 +141,44 @@ natural-video observations. A user-reported session average is a coarse referenc
 overlapping windows are not independent validation measurements. No thresholds
 are fitted to an expected resting heart rate. Personal recordings and reports
 stay local and uncommitted.
+
+## Missing-reading investigation
+
+The latest two-second development capture displayed 14 of 21 windows. All 21
+passed the original motion/support checks; five had diffuse spectra and two
+had POS/green disagreement. Four diffuse windows retained a strongest peak near
+57 BPM with substantial competing peaks; the fifth favored a peak near 48 BPM.
+This supports inspecting the input signal before relaxing a cutoff. A coarse
+session-average reference is not used to rank or select these candidates.
+
+Previously fixed filter profiles and a separate POS overlap-weighting comparison
+were run on identical selected frames, support and gates in both available
+development archives. Counts below are displayed / total windows:
+
+| Processing | Earlier capture | Latest capture |
+|---|---:|---:|
+| Current baseline | 4 / 8 | 14 / 21 |
+| First-order bandpass | 3 / 8 | 12 / 21 |
+| Smoothness-prior detrend, current filter | 4 / 8 | 14 / 21 |
+| Smoothness prior plus first-order filter | 5 / 8 | 12 / 21 |
+| Constant POS overlap-add normalization | 4 / 8 | 14 / 21 |
+
+[rPPG-Toolbox POS](https://github.com/ubicomplab/rPPG-Toolbox/blob/b7500b848f84ad7f86e277b4612563b69f4f88f9/unsupervised_methods/methods/POS_WANG.py)
+and [pyVHR POS](https://github.com/phuselab/pyVHR/blob/master/pyVHR/BVP/methods.py)
+accumulate overlapping segments. The isolated comparison replaces PulseTrace's
+varying overlap-count divisor with the fixed segment length. Projection,
+coefficient, segment length, filters, resampling, trim and spectral gates are
+unchanged; this is not a reproduction of either full upstream pipeline.
+
+That source comparison also repeated the complete existing synthetic stress
+grid: both variants displayed 336/720 pulse-present cases, with 300 within five
+BPM and 36 wrong by more than five. Both produced 12/60 false displays in the
+separate pulse-absent controls. These are synthetic RGB fixtures, not natural
+video or camera accuracy results. Baseline larger-face diagnostics and display
+decisions reproduced exactly on all 29 natural windows. No tested change fixes
+the latest gaps, and none is promoted to live use.
+
+The current archives lack independent background light and image-motion traces,
+so they cannot identify a unique lighting or sampling cause. The next
+[diagnostic recording](LIGHTING_REFERENCE.md#audit-a-recorded-session-without-the-camera)
+collects those observations without adding a live veto or another estimator.

@@ -149,11 +149,12 @@ face sampling, and existing heart-rate decisions retain their policies. No
 frame images are saved. Optional background measurements add only RGB means,
 pixel count, rectangle bounds, status, and a reason when unavailable.
 
-The summary counts available and rejected background samples. Sessions using
-this option write archive schema 2; sessions without it retain schema 1. The
-reader accepts both. Schema 2 requires a background entry in every sample,
+The summary counts available and rejected background samples. Larger-face
+sessions use archive schema 3, with or without background measurements. The
+original patch source uses schema 2 with a background and schema 1 without one.
+The reader accepts all three. Background recording requires an entry in every sample,
 including explicit missing-reference entries, and validates their shapes and
-status. Older readers that support only schema 1 cannot open schema 2; use this
+status. Older readers may not support these archives; use this
 branch's tools. Omitting `--background-roi` preserves the existing recording
 behavior.
 
@@ -179,6 +180,30 @@ counts, overlap observations, source/event checksums, and implementation
 provenance. Original logs stay untouched. The report scores no human pulse
 accuracy and does not change the live display. Old archives can be audited for
 face parity, but their references are explicitly unavailable.
+
+The report also retains the three strongest pulse-band spectral peaks and total
+band-power sum for each background color channel, including windows with no
+displayed face BPM. `background_spectra_version: 1` identifies these fields.
+They describe light variation, not a pulse or a fallback estimate. A valid flat
+background has zero power and no peaks; unavailable or incomplete background
+support has `background_spectra: null`. The existing screen still says
+`no_candidate` when the face has no estimate.
+
+For a current 60-second larger-face recording with both background-light and
+image-motion observations, use:
+
+```sh
+.venv/bin/pulsetrace webcam --model models/face_landmarker.task --seconds 60 \
+  --background-roi 0.02 0.02 0.12 0.12 --tracking-diagnostics \
+  --output outputs/webcam-noise-check-1
+```
+
+Use the same room lighting and keep your face, screen brightness and camera
+position fixed. The small background box should cover a stationary surface
+illuminated by the same light as your face. These observations do not change
+heart-rate acceptance. Optical-flow recording adds sampling work, so check
+capture timing, sample gaps and queue drops after the session. The saved cadence
+and preparation behavior remain the current webcam defaults.
 
 Automated tests use synthetic frames and mocked camera I/O. Actual camera
 placement, tracking, lighting, and independent-reference accuracy still require

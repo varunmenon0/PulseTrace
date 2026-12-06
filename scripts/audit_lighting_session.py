@@ -7,7 +7,7 @@ from pathlib import Path
 
 import numpy as np
 
-from audit_stream_session import canonical_windows
+from audit_stream_session import canonical_windows, peak_summary
 from pulsetrace.live import replay_samples
 from pulsetrace.lighting import build_reference, screen_candidate
 from pulsetrace.sample_archive import SampleReader, provenance
@@ -41,6 +41,15 @@ def run(source,events,output):
         if selected and counts.get('available')==len(selected):
             bg=np.array([s.background['rgb'] for s in selected])
         reference=build_reference([s.time for s in selected],bg)
+        # Preserve independent light evidence even when the face has no BPM.
+        # screen_candidate(None, ...) deliberately has no overlap verdict.
+        background_spectra=None
+        if reference.status=='available':
+            background_spectra={}
+            for channel,(frequency,power) in zip(('red','green','blue'),reference.spectra):
+                band=(frequency>=40/60)&(frequency<=200/60)
+                background_spectra[channel]=dict(band_power_sum=float(power[band].sum()),
+                    peaks=peak_summary(frequency,power))
         grid_verified=False
         if quality.get('primary_source')=='face-skin' and reference.status=='available' and all(
                 s.face_skin is not None and s.face_skin['status']=='available' for s in selected):
@@ -58,10 +67,11 @@ def run(source,events,output):
             original_status=window['status'],original_bpm=window['bpm'],
             raw_bpm=window.get('raw_bpm',window['bpm']),
             background_sample_status_counts=dict(counts),reference_status=reference.status,
-            reference_reason=reference.reason,screen=decision))
+            reference_reason=reference.reason,background_spectra=background_spectra,screen=decision))
     import pulsetrace.background as background_module
     import pulsetrace.lighting as lighting_module
     report=dict(type='experimental_lighting_audit',frames_saved=False,face_replay_identical=True,
+        background_spectra_version=1,
         background_configuration=header['metadata'].get('background_reference'),
         source_sha256=hashlib.sha256(source.read_bytes()).hexdigest(),
         events_sha256=hashlib.sha256(events.read_bytes()).hexdigest(),provenance=provenance(),
