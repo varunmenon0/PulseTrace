@@ -65,7 +65,7 @@ class PulseStream:
 
     def __init__(self, *, method="pos", consensus="patch", window_policy="continuous", max_samples=10000,
                  agreement_policy='off', min_peak_fraction=.35,primary_source='patches', stability_policy='off',
-                 comparison_diagnostics=None):
+                 comparison_diagnostics=None, step_seconds=6.):
         if method not in ('pos', 'green') or consensus not in ('patch', 'zone') or window_policy not in ('full', 'continuous'):
             raise ValueError("Unknown stream configuration")
         if not isinstance(max_samples, int) or isinstance(max_samples, bool) or max_samples < 2:
@@ -80,6 +80,9 @@ class PulseStream:
             raise ValueError('Unknown stability policy')
         if stability_policy == 'flag' and primary_source != 'face-skin':
             raise ValueError('The stability policy requires --primary-source face-skin')
+        if isinstance(step_seconds,bool) or step_seconds not in (2.,6.):
+            raise ValueError('Stream update interval must be 2 or 6 seconds')
+        self.step_seconds=float(step_seconds)
         self.stability_policy = stability_policy
         from .live_stability import StabilityGuard
         self.stability = StabilityGuard(max_samples) if stability_policy == 'flag' else None
@@ -262,6 +265,7 @@ class PulseStream:
                     next_available_at_s=None if self.next_start is None else self.next_start+12.5,
                     latest_window=row)
         if self.primary_source=='face-skin':result['primary_source']='face-skin'
+        if self.step_seconds!=6.:result['update_seconds']=self.step_seconds
         if self.primary_source=='face-skin' and not self.comparison_diagnostics:
             from .face_skin import signal_quality
             result['signal_quality'] = signal_quality(row, status)

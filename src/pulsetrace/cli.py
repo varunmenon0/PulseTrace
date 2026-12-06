@@ -69,6 +69,10 @@ def main(argv=None):
     resolution.add_argument('--native-resolution',action='store_true',help='Use camera-native dimensions without software downscaling')
     live.add_argument('--seconds', type=float, help='Stop after this many wall-clock seconds')
     live.add_argument('--no-preview', action='store_true', help='Console only; stop with Ctrl+C')
+    live.add_argument('--camera-controls',choices=['auto-lock','off'],default='auto-lock',
+                      help='After preparation, lock and verify supported native camera modes (default: auto-lock)')
+    live.add_argument('--prepare-seconds',type=float,default=3.,help='Initial face-in-view settling time (default: 3 seconds)')
+    live.add_argument('--update-seconds',type=float,choices=[2.,6.],default=2.,help='Rolling result refresh interval; each window remains 12 seconds')
     live.add_argument('--background-roi',nargs=4,type=float,metavar=('X','Y','WIDTH','HEIGHT'),
                       help='Record an independent background rectangle (image fractions); no live screening')
     live.add_argument('--tracking-diagnostics',action='store_true',
@@ -104,6 +108,7 @@ def main(argv=None):
     saved.add_argument('--consensus', choices=['patch','zone'], default=None)
     saved.add_argument('--window-policy', choices=['full','continuous'], default=None)
     saved.add_argument('--verify-batch', action='store_true')
+    saved.add_argument('--update-seconds',type=float,choices=[2.,6.],default=None,help='Override archived refresh interval')
     saved.add_argument('--agreement-policy', choices=['off','flag'], default=None,
                        help='Default: restore archived policy; archives without a policy use off')
     saved.add_argument('--stability-policy', choices=['off','flag'], default=None,
@@ -114,6 +119,11 @@ def main(argv=None):
     if args.command in ('webcam','replay','replay-samples') and args.stability_policy=='flag' and args.primary_source=='patches':
         parser.error('The stability policy requires --primary-source face-skin')
     if args.command=='webcam':
+        import math
+        if not math.isfinite(args.prepare_seconds) or not 0<=args.prepare_seconds<=30:
+            parser.error('Preparation time must be between 0 and 30 seconds')
+        if args.camera_controls=='auto-lock' and args.prepare_seconds==0:
+            parser.error('Camera locking requires preparation; use --camera-controls off to skip it')
         from .capture import validate_capture_size
         try:args.capture_size=validate_capture_size(None if args.native_resolution else args.capture_size)
         except ValueError as exc:parser.error(str(exc))
@@ -137,7 +147,8 @@ def main(argv=None):
             summary = replay_samples(args.samples, args.output, method=args.method, consensus=args.consensus,
                                      window_policy=args.window_policy, verify=args.verify_batch,
                                      agreement_policy=args.agreement_policy,min_peak_fraction=args.min_peak_fraction,primary_source=args.primary_source,
-                                     stability_policy=args.stability_policy,comparison_diagnostics=args.comparison_diagnostics)
+                                     stability_policy=args.stability_policy,comparison_diagnostics=args.comparison_diagnostics,
+                                     step_seconds=args.update_seconds)
             print(json.dumps(summary, indent=2))
             return 0 if summary['estimated_windows'] else 2
         if args.command in ('replay', 'webcam'):
@@ -161,7 +172,9 @@ def main(argv=None):
                 else:
                     summary = run_webcam(tracker, args.output, device=args.camera, seconds=args.seconds,
                                          preview=not args.no_preview,background_roi=args.background_roi,
-                                         tracking_diagnostics=args.tracking_diagnostics,capture_size=args.capture_size, **options)
+                                         tracking_diagnostics=args.tracking_diagnostics,capture_size=args.capture_size,
+                                         prepare_seconds=args.prepare_seconds,camera_controls=args.camera_controls,
+                                         step_seconds=args.update_seconds, **options)
             print(json.dumps(summary, indent=2))
             return 0 if summary['estimated_windows'] else 2
         if args.command == "segments":

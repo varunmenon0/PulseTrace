@@ -57,7 +57,9 @@ def verify_batch(groups, readings, engine):
         if len(samples) < 2:
             continue
         extraction = samples_to_extraction(samples)
-        report = build_regional_comparison(extraction, consensus_policy=engine.consensus,
+        # Construct the requested schedule rather than assuming the legacy 6s stride.
+        starts=np.arange(samples[0].time,samples[-1].time-12+float(np.median(np.diff(extraction.time)))*1.1+1e-9,engine.step_seconds)
+        report = build_regional_comparison(extraction, consensus_policy=engine.consensus,window_starts=starts,
                                           window_policy=engine.window_policy,min_peak_fraction=engine.min_peak_fraction)
         actual = [r for r in readings if r.session == session]
         eligible = [w for w in report['windows'] if w['end_s']+.5 <= samples[-1].time+1e-9]
@@ -183,7 +185,7 @@ def replay(video, tracker, output, *, sampling='fractional', method='pos', conse
 
 def replay_samples(source, output, *, method=None, consensus=None, window_policy=None, verify=False,
                    agreement_policy=None,min_peak_fraction=None,primary_source=None,stability_policy=None,
-                   comparison_diagnostics=None):
+                   comparison_diagnostics=None, step_seconds=None):
     """Reprocess archived measurements without a camera, face model, or expected BPM."""
     import hashlib
 
@@ -199,7 +201,7 @@ def replay_samples(source, output, *, method=None, consensus=None, window_policy
         metadata = archive.header['metadata']
         saved = metadata.get('configuration', {})
         if not isinstance(saved, dict) or any(saved.get(k) != expected for k,expected in (
-                ('window_seconds',12),('step_seconds',6),('lookahead_seconds',.5),('max_gap_seconds',.25))):
+                ('window_seconds',12),('lookahead_seconds',.5),('max_gap_seconds',.25))) or saved.get('step_seconds') not in (2.,6.):
             raise ValueError('Archived timing configuration does not match this streaming engine')
         if (agreement_policy is None and saved.get('agreement_policy') == 'flag'
                 and saved.get('agreement_tolerance_bpm') != METHOD_AGREEMENT_TOLERANCE_BPM):
@@ -217,7 +219,8 @@ def replay_samples(source, output, *, method=None, consensus=None, window_policy
                              min_peak_fraction=saved.get('min_peak_fraction',.35) if min_peak_fraction is None else min_peak_fraction,
                              primary_source=saved.get('primary_source','patches') if primary_source is None else primary_source,
                              stability_policy=saved.get('stability_policy','off') if stability_policy is None else stability_policy,
-                             comparison_diagnostics=saved.get('comparison_diagnostics',True) if comparison_diagnostics is None else comparison_diagnostics)
+                             comparison_diagnostics=saved.get('comparison_diagnostics',True) if comparison_diagnostics is None else comparison_diagnostics,
+                             step_seconds=saved.get('step_seconds',6.) if step_seconds is None else step_seconds)
         if engine.primary_source=='face-skin' and not metadata.get('face_skin_diagnostic'):
             raise ValueError('Face-skin primary mode requires an archive recorded with larger-face samples')
         if metadata.get('patch_measurements') is False and (engine.primary_source=='patches' or engine.comparison_diagnostics):
@@ -300,7 +303,17 @@ def preview_frame(bgr, points, state, now, background=None):
     labels = dict(measuring='Gathering clean video', waiting_for_face='Position one face in view',
                   capture_stalled='Camera paused · reading cleared', estimate='Completed-window estimate',
                   unavailable='Signal too weak for a reading', uncertain='Checking the signal',
-                  stabilizing='Waiting for steady light')
+                  stabilizing='Waiting for steady light', preparing='Preparing camera')
+    scan=state.get('scan')
+    preparing=scan is not None and not scan['first_analysis_complete']
+    if preparing:
+        # This number means preparation/collection progress, not pulse confidence.
+        draw.rectangle((720, 120, 1090, 325),fill='#FBFBFD')
+        text(draw,'Preparing your reading',(730,130),21,'#6E6E73')
+        text(draw,f"{scan['progress_percent']}%",(723,185),75)
+        text(draw,'Scan progress',(730,285),17,'#6E6E73')
+        if state['status'] in ('preparing','measuring'):
+            labels[state['status']]=scan['message'] or 'Hold still · collecting signal'
     row = state['latest_window']
     unavailable_detail=None
     if state['status']=='uncertain' and row is not None:
@@ -343,6 +356,8 @@ def preview_frame(bgr, points, state, now, background=None):
     if percent is not None and percent > 0:
         draw.rounded_rectangle((730, 535, 730+330*percent/100, 543), radius=4, fill=color)
     text(draw, 'Quality reflects signal clarity', (730, 560), 14, '#6E6E73')
+    if scan is not None:
+        text(draw,scan['controls_label'],(730,590),13,'#6E6E73')
     text(draw, 'Keep still in steady, diffuse light', (40, 630), 17, '#6E6E73')
     if background is not None:
         label='Recording selected background' if background['status']=='available' else dict(
@@ -351,7 +366,7 @@ def preview_frame(bgr, points, state, now, background=None):
             face_overlaps_background='Move your face away from the background box',
             insufficient_pixels='Background box is too small').get(background['reason'],'Background unavailable')
         text(draw,label,(40,606),14,'#567592' if background['status']=='available' else '#B45445')
-    text(draw, '12-second windows · 6-second updates', (40, 668), 14, '#6E6E73')
+    text(draw, f"12-second windows · {state.get('update_seconds',6):g}-second updates", (40, 668), 14, '#6E6E73')
     text(draw, 'Press Q or Esc to stop', (1080, 668), 14, '#6E6E73', right=True)
     return cv2.cvtColor(np.asarray(image), cv2.COLOR_RGB2BGR)
 
@@ -359,16 +374,26 @@ def preview_frame(bgr, points, state, now, background=None):
 def webcam(tracker, output, *, device=0, sampling='fractional', method='pos', consensus='patch',
            window_policy='continuous', seconds=None, preview=True, agreement_policy='flag', background_roi=None,
            tracking_diagnostics=False,min_peak_fraction=.35,face_skin_diagnostic=False,capture_size=(640,480),primary_source='face-skin',
-           stability_policy='off', comparison_diagnostics=None):
+           stability_policy='off', comparison_diagnostics=None, step_seconds=6.,
+           prepare_seconds=0., camera_controls='off'):
     from .capture import CameraSession
     from .capture import validate_capture_size
     capture_size=validate_capture_size(capture_size)
 
     if seconds is not None and (not np.isfinite(seconds) or seconds <= 0):
         raise ValueError('seconds must be positive and finite')
+    if not np.isfinite(prepare_seconds) or not 0<=prepare_seconds<=30:
+        raise ValueError('Preparation time must be between 0 and 30 seconds')
+    if camera_controls not in ('off','auto-lock'):
+        raise ValueError('Unknown camera controls policy')
+    if camera_controls=='auto-lock' and prepare_seconds==0:
+        raise ValueError('Camera locking requires preparation; use --camera-controls off to skip it')
     engine = PulseStream(method=method, consensus=consensus, window_policy=window_policy,
                          agreement_policy=agreement_policy,min_peak_fraction=min_peak_fraction,primary_source=primary_source,
-                         stability_policy=stability_policy, comparison_diagnostics=comparison_diagnostics)
+                         stability_policy=stability_policy, comparison_diagnostics=comparison_diagnostics,
+                         step_seconds=step_seconds)
+    from .scan_preparation import ScanPreparation
+    preparation=ScanPreparation(prepare_seconds)
     face_skin_diagnostic=face_skin_diagnostic or primary_source=='face-skin'
     sampler = FrameSampler(sampling=sampling,background_roi=background_roi,tracking_diagnostics=tracking_diagnostics,
                            face_skin_diagnostic=face_skin_diagnostic,
@@ -382,6 +407,8 @@ def webcam(tracker, output, *, device=0, sampling='fractional', method='pos', co
             capture_pipeline='independent_latest_frame', capture_timing_version=1,
             timing='Independent acquisition; monotonic frame-read completion times, not camera exposure timestamps')
     metadata['patch_measurements'] = bool(sampler.patches)
+    metadata['scan_preparation']=dict(minimum_face_seconds=prepare_seconds,camera_controls=camera_controls,
+        discarded_before_measurement=True,progress='Preparation and first-window collection, not confidence')
     metadata['capture_resolution']=dict(requested=None if capture_size is None else list(capture_size),
         fallback='Aspect-preserving downscale before tracking/sampling; never upscale',
         timing='Original read-completion timestamps retained; sampling work includes resizing')
@@ -399,13 +426,16 @@ def webcam(tracker, output, *, device=0, sampling='fractional', method='pos', co
         metadata['tracking_diagnostics']=dict(file='tracking.jsonl',configuration=TrackingObserver.configuration(),
             source_sha256=hashlib.sha256(Path(tracking_observer.__file__).read_bytes()).hexdigest())
     tracking_counts={}
+    preparation_samples=0
     with event_log(output, metadata) as emit, SampleWriter(Path(output)/'samples.jsonl', metadata) as archive, \
             ((Path(output)/'tracking.jsonl').open('w') if tracking_diagnostics else nullcontext(None)) as tracking_log:
         if tracking_log:
             tracking_log.write(json.dumps(dict(type='tracking_session',**metadata['tracking_diagnostics'],frames_saved=False))+'\n')
             tracking_log.flush()
         try:
-            with CameraSession(tracker, sampler, device=device,capture_size=capture_size) as camera:
+            with CameraSession(tracker, sampler, device=device,capture_size=capture_size,
+                               controls_policy=camera_controls) as camera:
+                last_controls=None
                 try:
                     while seconds is None or time.monotonic()-camera.started < seconds:
                         try:
@@ -416,6 +446,33 @@ def webcam(tracker, output, *, device=0, sampling='fractional', method='pos', co
                                     raise OSError(camera.error)
                                 break
                         else:
+                            controls=camera.statistics().get('camera_controls',dict(status='off',adjusting=False))
+                            signature={k:v for k,v in controls.items() if k!='observed_at_s'}
+                            if signature!=last_controls:
+                                emit(dict(type='camera_controls',source_time_s=sample.time,**controls))
+                                last_controls=signature
+                            prepared=preparation.update(sample,controls,
+                                getattr(camera,'request_controls_lock',lambda:None))
+                            if not prepared:
+                                preparation_samples+=1
+                                state=engine.state(sample.time)
+                                state.update(status='preparing',bpm=None,
+                                    scan=preparation.presentation(engine,sample.time,controls))
+                                if last_state is None:
+                                    emit(dict(type='state',source_time_s=sample.time,**state))
+                                last_state=('preparing',engine.session,None)
+                            if not prepared:
+                                # Preview still runs during preparation. These samples
+                                # never enter the archive or estimator, so replay has
+                                # the exact same measurement origin and raw inputs.
+                                now=time.monotonic()-camera.started
+                                if preview:
+                                    frame=camera.latest_preview(include_background=True)
+                                    if frame is not None:
+                                        bgr,points,_,background=frame
+                                        cv2.imshow('PulseTrace',preview_frame(bgr,points,state,now,background))
+                                    if cv2.waitKey(1)&0xFF in (27,ord('q')):break
+                                continue
                             archive.write(sample)
                             if tracking_log:
                                 observation=sample.tracking_observation or dict(type='tracking_observation',time_s=sample.time,
@@ -435,6 +492,10 @@ def webcam(tracker, output, *, device=0, sampling='fractional', method='pos', co
                                           computation_seconds=elapsed, capture_timing=camera.statistics()))
                         now = time.monotonic()-camera.started
                         state = engine.state(now)
+                        controls=camera.statistics().get('camera_controls',dict(status='off',adjusting=False))
+                        state['scan']=preparation.presentation(engine,now,controls)
+                        if not preparation.ready:
+                            state.update(status='preparing',bpm=None)
                         key = (state['status'], state['session'], state['bpm'])
                         if key != last_state:
                             emit(dict(type='state', source_time_s=now, **state))
@@ -467,6 +528,9 @@ def webcam(tracker, output, *, device=0, sampling='fractional', method='pos', co
             saved_samples=archive.count, samples_file='samples.jsonl',
             capture_timing=camera.statistics(),
             frames_saved=False)
+        summary['preparation_samples']=preparation_samples
+        summary['scan_preparation']=metadata['scan_preparation']
+        summary['preparation_outcome']=preparation.phase
         if metadata.get('face_skin_diagnostic'):
             summary['face_skin_diagnostic']=dict(finalized_windows=engine.face_skin_windows,
                 candidate_windows=engine.face_skin_candidates,applied_to_primary=engine.primary_source=='face-skin')

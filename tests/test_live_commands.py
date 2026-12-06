@@ -133,7 +133,7 @@ def test_webcam_headless_runner_uses_mock_capture_without_opening_a_camera(tmp_p
     class Camera:
         def __init__(self, *args, **kwargs):
             self.queue = queue.Queue()
-            data = [s for s in paired_samples() if s.time < 14]
+            data = list(paired_samples())
             for s in data: self.queue.put(s)
             self.frames = len(data)
             self.dropped_samples = 0
@@ -149,9 +149,9 @@ def test_webcam_headless_runner_uses_mock_capture_without_opening_a_camera(tmp_p
     output = tmp_path/'camera'
     assert main(['webcam', '--model', 'fixture.task', '--no-preview', '--output', str(output)]) == 0
     report = json.loads((output/'stream-summary.json').read_text())
-    assert report['estimated_windows'] == 1 and not report['frames_saved']
+    assert report['estimated_windows'] == 3 and not report['frames_saved']
     assert sorted(p.name for p in output.iterdir()) == ['samples.jsonl', 'stream-summary.json', 'stream.jsonl']
-    assert report['saved_samples'] == report['sampled_frames']
+    assert report['saved_samples']+report['preparation_samples'] == report['sampled_frames']
     assert report['capture_timing']['backend']=='mock'
     capsys.readouterr()
 

@@ -21,6 +21,14 @@ select another camera. Press **Q** or **Esc** in the preview to stop. For consol
 use, run `--no-preview --seconds 60`, or stop with Ctrl+C. Keep a single face in
 view in steady, diffuse lighting. The preview is local and frames are not saved.
 
+The webcam command prepares for at least three seconds, then tries to lock
+supported exposure, white-balance and focus modes on macOS. The preview reports
+whether those modes were verified; unavailable controls use the existing camera
+settings. Measurement starts after preparation, with a separate scan-progress
+percentage until the first completed analysis. Each result uses a 12-second
+window and the default refresh is two seconds. See [camera controls and the
+60-second test](CAMERA_CONTROLS.md). These changes do not establish better accuracy.
+
 The current default is larger-face POS with the existing parent-region motion
 checks and continuous clean-support selection. The preview shows one BPM and
 a color-coded signal-quality percentage. The percentage measures spectral
@@ -268,10 +276,14 @@ by these numbers. Rejected windows remain in each denominator.
 
 ## Timing and result semantics
 
-- Nominal windows are **12 seconds**, updated every **6 seconds**.
+- Nominal windows are **12 seconds**. The webcam CLI updates every **2 seconds**
+  by default (`--update-seconds 6` restores the legacy schedule). Video replay
+  and direct engine/API calls retain the **6-second** default. Saved-sample replay
+  restores its archived schedule unless `--update-seconds` overrides it.
 - A window is finalized only after **0.5 seconds of motion look-ahead** arrives.
   The first reading therefore needs at least 12.5 seconds of source support
-  after session start, plus capture, tracking, queueing, and computation time.
+  after measurement starts, plus capture, tracking, queueing, and computation time.
+  Webcam preparation precedes this support and is excluded from the sample archive.
 - `available_at_s` is the earliest source-time deadline. `observed_at_s` records
   the consumed sample that made finalization possible. Webcam events also have
   `emitted_at_s` (result emission time, not a measured screen-presentation time)

@@ -1,5 +1,6 @@
 """Independent camera acquisition and sampling with bounded, latest-frame handoff."""
 import queue
+from copy import deepcopy
 import threading
 import time
 
@@ -26,12 +27,19 @@ def processing_frame(frame,size):
 
 class CameraSession:
     def __init__(self, tracker, sampler, *, device=0, queue_size=120,
-                 capture_factory=None, clock=time.monotonic,capture_size=None):
+                 capture_factory=None, clock=time.monotonic,capture_size=None,
+                 controls_policy='off', controls_factory=None):
         if not isinstance(queue_size, int) or isinstance(queue_size, bool) or queue_size < 1:
             raise ValueError('Camera queue_size must be a positive integer')
         if not isinstance(device, int) or device < 0:
             raise ValueError('Camera index must be a nonnegative integer')
         self.tracker, self.sampler, self.device = tracker, sampler, device
+        if controls_policy not in ('off','auto-lock'):raise ValueError('Unknown camera controls policy')
+        self.controls_policy=controls_policy
+        self.controls_factory=controls_factory
+        self.controls_request=threading.Event()
+        self.controls_report=dict(policy=controls_policy,status='off' if controls_policy=='off' else 'initializing',
+                                  controls={},adjusting=False)
         self.capture_size=validate_capture_size(capture_size)
         self.resolution_accepted=None
         self.processing_shape=None
@@ -70,6 +78,8 @@ class CameraSession:
 
     def _capture(self):
         camera = None
+        controller = None
+        last_controls_poll=-float('inf')
         try:
             camera = self.capture_factory(self.device)
             if not camera.isOpened():
@@ -94,6 +104,10 @@ class CameraSession:
                     self.backend = str(backend)
             except Exception:
                 pass
+            if self.controls_policy!='off':
+                from .camera_controls import make_camera_controls
+                factory=self.controls_factory or make_camera_controls
+                controller=factory(self.backend,self.device,policy=self.controls_policy)
             while not self.stop.is_set():
                 ok, frame = camera.read()
                 completed = time.perf_counter()
@@ -102,6 +116,15 @@ class CameraSession:
                     if not self.stop.is_set():
                         raise OSError('Camera stopped delivering frames')
                     break
+                if controller is not None:
+                    if self.controls_request.is_set():
+                        controller.request_lock(timestamp)
+                        self.controls_request.clear()
+                    if timestamp-last_controls_poll>=.25:
+                        report=controller.observe(timestamp)
+                        report['observed_at_s']=timestamp
+                        with self.lock:self.controls_report=report
+                        last_controls_poll=timestamp
                 with self.lock:
                     if self.last_capture_time is not None:
                         interval = timestamp-self.last_capture_time
@@ -128,6 +151,12 @@ class CameraSession:
             self._fail(exc)
         finally:
             try:
+                if controller is not None:
+                    try:
+                        controller.restore()
+                        with self.lock:self.controls_report['restoration']='completed'
+                    except Exception as exc:
+                        with self.lock:self.controls_report['restoration']='failed: '+str(exc)
                 if camera is not None:
                     camera.release()
             except Exception as exc:
@@ -188,7 +217,7 @@ class CameraSession:
         with self.lock:
             span = None if self.first_capture_time is None else self.last_capture_time-self.first_capture_time
             def mean(total, count): return total/count if count > 0 else None
-            return dict(acquired_frames=self.captured_frames, sampled_frames=self.frames,
+            result=dict(acquired_frames=self.captured_frames, sampled_frames=self.frames,
                 replaced_unsampled_frames=self.replaced_frames, dropped_sample_queue_entries=self.dropped_samples,
                 pending_unsampled_frames=self.frame_queue.qsize(), reported_camera_fps=self.reported_fps,
                 observed_read_fps=(self.captured_frames-1)/span if span is not None and span > 0 else None,
@@ -204,6 +233,11 @@ class CameraSession:
                 max_tracking_and_sampling_s=self.sampling_max,
                 mean_read_to_sample_s=mean(self.age_total,self.frames), max_read_to_sample_s=self.age_max,
                 timestamp_basis='Host monotonic read-completion times; sensor exposure timing unverified')
+            if self.controls_policy!='off':result['camera_controls']=deepcopy(self.controls_report)
+            return result
+
+    def request_controls_lock(self):
+        self.controls_request.set()
 
     def latest_preview(self, *, include_background=False):
         with self.lock:

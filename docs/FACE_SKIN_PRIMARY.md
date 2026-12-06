@@ -12,15 +12,25 @@ From the repository root:
 
 ```bash
 .venv/bin/pulsetrace webcam --model models/face_landmarker.task --seconds 60 \
-  --output outputs/webcam-face-clean-1
+  --output outputs/webcam-controls-1
 ```
 
-Keep your face in view in steady, diffuse light. The first window needs about
-12.5 seconds; updates follow every six seconds. Use a new output directory.
+Keep your face in view in steady, diffuse light. Preparation first waits for
+three seconds of uninterrupted face tracking, then checks supported camera locks.
+The first analysis needs another 12.5 seconds of video; subsequent windows refresh
+every two seconds. Use a new output directory. A separate **Scan progress**
+percentage describes preparation and collection, not accuracy or signal quality.
+An analysis can finish without an accepted heart-rate estimate.
 The preview shows one **Estimated heart rate**, one status, and a red/yellow/green
 **Signal quality** percentage. No competing BPM is displayed. No images or video
 are saved. The larger-face RGB/geometry archive is recorded automatically;
 `--face-skin-diagnostic` is not required with this mode.
+
+On macOS, exposure, white balance and focus are locked where supported and the
+reported modes are checked before the interface claims success. The session log
+records each capability and observed mode. Unsupported or unverified controls
+are labeled explicitly. Original modes are restored when capture stops; any
+restoration failure is recorded. See [camera controls and testing](CAMERA_CONTROLS.md).
 
 Use `--primary-source patches` for the original research estimator. Add
 `--comparison-diagnostics` to larger-face mode only when the full patch/region
@@ -78,8 +88,9 @@ checked using generated test values without opening the camera.
 ## Decisions and quality checks
 
 The larger-face mask, POS extraction, 40–200 BPM band, 0.35 spectral cutoff,
-12-second windows, six-second cadence, half-second motion lookahead and original
-parent-region motion exclusions remain the same. At least two parent regions
+12-second windows, half-second motion lookahead and original parent-region motion
+exclusions remain the same. The webcam CLI now refreshes every two seconds;
+video replay and the engine API retain the legacy six-second default. At least two parent regions
 must pass their quality gate. Every larger-face sample on the chosen support
 must be available. There is no relaxed cutoff, automatic source selection,
 patch fallback, expected-BPM prior, or smoothing of rejected windows.

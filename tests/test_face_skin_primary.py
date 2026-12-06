@@ -155,7 +155,9 @@ def test_headless_camera_mode_records_skin_automatically_without_opening_hardwar
     summary=json.loads((tmp_path/'stream-summary.json').read_text())
     assert summary['face_skin_diagnostic']['applied_to_primary'] is True
     replayed=replay_samples(tmp_path/'samples.jsonl',tmp_path/'replay',verify=True)
-    assert replayed['estimated_windows']==summary['estimated_windows']==2
+    assert replayed['estimated_windows']==summary['estimated_windows']==3
+    assert header['metadata']['configuration']['step_seconds']==2
+    assert summary['preparation_samples']+summary['saved_samples']==summary['sampled_frames']
     capsys.readouterr()
 
 
