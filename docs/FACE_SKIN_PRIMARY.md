@@ -32,6 +32,33 @@ records each capability and observed mode. Unsupported or unverified controls
 are labeled explicitly. Original modes are restored when capture stops; any
 restoration failure is recorded. See [camera controls and testing](CAMERA_CONTROLS.md).
 
+## Brief gaps in the preview
+
+The webcam CLI retains the most recent accepted estimate through a brief spectral
+rejection or POS/green disagreement. It uses only previous windows from the same
+session. The maximum age is six seconds from that accepted window's source-time
+observation, including the time before the gap. Repeated rejected windows never
+restart that timer. There is no stored resting rate, median substitution or
+expected-BPM prior, and a new accepted window replaces the value immediately.
+
+A retained number is gray, titled **Last heart-rate estimate**, and labeled
+**Updating · showing last estimate**, with the age of its last update. The signal
+quality is still from the latest completed window; an uncertain window shows a
+dash. The old window's quality score is never carried over as current confidence.
+
+Face loss, capture stalls, session/format resets, initialization, image-stability
+blocks and original tracking/analysis failures clear the retained value. It also
+expires when six seconds pass. No number is supplied before an accepted window.
+`--hold-seconds 0` disables retention; the permitted range is 0–12 seconds.
+Direct engine calls and saved-sample replay retain their strict measurement states.
+
+Window events and estimated-window counts do not change: rejected windows still
+have a missing BPM. Only preview/console `state` events can have `status: retained`,
+with `measurement_status`, `measurement_bpm: null`, and `held_estimate` recording
+the source window, age and expiry. Session metadata records `display_hold`.
+This presentation behavior does not correct an accepted outlier or establish
+greater measurement availability or accuracy.
+
 Use `--primary-source patches` for the original research estimator. Add
 `--comparison-diagnostics` to larger-face mode only when the full patch/region
 comparison is needed in the log. Face-skin mode requires `--method pos` (default).
@@ -98,8 +125,9 @@ patch fallback, expected-BPM prior, or smoothing of rejected windows.
 The default `--agreement-policy flag` compares larger-face POS with **green from
 the same larger-face RGB trace**, on the same selected interval and with the
 same filtering and cutoff. A difference greater than the existing five-BPM
-tolerance produces **Uncertain**, clears the displayed number and preserves the
-raw POS candidate in the log. If either method has no candidate, the check reports
+tolerance produces **Uncertain** with no new window BPM, and preserves the
+raw POS candidate in the log. The webcam may briefly retain an explicitly labeled
+previous estimate as described above. If either method has no candidate, the check reports
 insufficient estimates; as in the original policy, this does not by itself reject
 an otherwise available POS candidate. This behavior is explicitly logged.
 

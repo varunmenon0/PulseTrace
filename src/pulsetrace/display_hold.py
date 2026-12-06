@@ -1,0 +1,60 @@
+"""Bounded presentation of a previous estimate; never fills measurement windows."""
+from copy import deepcopy
+import math
+
+
+class HoldLastEstimate:
+    allowed_reasons = ('spectral_rejection', 'method_disagreement')
+
+    def __init__(self, max_age_seconds=6.):
+        if (isinstance(max_age_seconds,bool) or not math.isfinite(max_age_seconds)
+                or not 0<=max_age_seconds<=12):
+            raise ValueError('Hold time must be between 0 and 12 seconds')
+        self.max_age_seconds=float(max_age_seconds)
+        self.session=None
+        self.seen_start=None
+        self.accepted=None
+
+    def configuration(self):
+        return dict(max_age_seconds=self.max_age_seconds,
+            age_basis='Source-time observation of the last accepted window',
+            allowed_reasons=list(self.allowed_reasons),
+            scope='Presentation only; current session only; measurement decisions and counts unchanged')
+
+    def update(self, state, now):
+        if not math.isfinite(now):raise ValueError('Display time must be finite')
+        if not self.max_age_seconds:return state
+        if state['session']!=self.session:
+            self.session=state['session']
+            self.accepted=None
+            self.seen_start=None
+        row=state.get('latest_window')
+        fresh=False
+        if row is not None and row['session']==self.session:
+            fresh=self.seen_start is None or row['start_s']>self.seen_start
+            if fresh:self.seen_start=row['start_s']
+
+        status=state['status']
+        if status not in ('estimate','unavailable','uncertain'):
+            # Face loss, capture stalls, resets and preparation invalidate the
+            # cache. A repeat of an old window cannot revive it.
+            self.accepted=None
+            return state
+        if status=='estimate':
+            if fresh and state['bpm'] is not None and row['observed_at_s']<=now:
+                self.accepted={k:deepcopy(row[k]) for k in
+                    ('session','start_s','end_s','observed_at_s','analysis_start_s','analysis_end_s')}
+                self.accepted['bpm']=state['bpm']
+            return state
+        if row is None or row.get('unavailable_reason') not in self.allowed_reasons:
+            self.accepted=None
+            return state
+        if self.accepted is None:return state
+        age=now-self.accepted['observed_at_s']
+        if not 0<=age<self.max_age_seconds:
+            self.accepted=None
+            return state
+        return dict(state,status='retained',bpm=self.accepted['bpm'],
+            measurement_status=status,measurement_bpm=state['bpm'],
+            held_estimate=dict(source_window=deepcopy(self.accepted),age_seconds=age,
+                expires_at_s=self.accepted['observed_at_s']+self.max_age_seconds))

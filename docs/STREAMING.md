@@ -81,10 +81,11 @@ No expected or usual BPM range is used to select peaks or change thresholds.
 
 New `webcam` and video `replay` CLI sessions default to `--agreement-policy flag`.
 Both methods still run on the same selected support. If both have accepted
-cross-region votes and they differ by **more than 5 BPM**, the primary display
-clears its BPM and shows **Uncertain · methods disagree**. A later uncertain
-window clears a preceding number immediately. Face-loss, stall, and reset
-handling retain priority over this display state.
+cross-region votes and they differ by **more than 5 BPM**, the window log
+clears its BPM and records **Uncertain · methods disagree**. The webcam preview
+can separately retain a labeled previous estimate for at most six seconds from
+its original observation. See [brief-gap presentation](FACE_SKIN_PRIMARY.md#brief-gaps-in-the-preview).
+Face-loss, stall, reset and original tracking failures still clear the number.
 
 The 5 BPM value is reused from the existing method-agreement helper. It is a
 fixed engineering choice, not a validated cross-method cutoff, and is not
@@ -290,8 +291,9 @@ by these numbers. Rejected windows remain in each denominator.
   and `computation_seconds`.
 - The estimate describes `analysis_start_s` through `analysis_end_s`. Continuous
   mode selects at least ten uninterrupted clean seconds inside the nominal window.
-- Finalized readings are immutable. Rejected windows remain unavailable rather
-  than carrying forward the previous BPM. Face loss clears the display immediately;
+- Finalized readings are immutable. Rejected window events remain unavailable.
+  Webcam `state` events can label a bounded previous value as `retained`; this
+  does not add a measurement or increase estimated-window counts. Face loss clears the display immediately;
   a face returning cannot revive a reading cleared by face loss.
 - Gaps over **0.25 seconds**, camera format changes, and buffer overruns reset
   the session. A new full warm-up follows; support is never joined across resets.

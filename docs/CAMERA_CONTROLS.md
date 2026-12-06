@@ -34,6 +34,10 @@ note when you counted and for how long so it can be compared with the same inter
 4. **Read:** the display shows one estimated BPM and a separate red/yellow/green
    **Signal quality** percentage. Results refresh every two seconds, each using a
    full 12-second window. Existing rejection rules can still withhold a reading.
+   During brief signal gaps the preview can show a gray **Last heart-rate estimate**
+   with an **Updating** label and age, for at most six seconds after the last
+   accepted result. This does not fill rejected measurement windows. Use
+   `--hold-seconds 0` to disable this display behavior.
 
 The preview identifies verified locks, partial support or unverified controls.
 Press Q or Esc to finish early. After capture, inspect
@@ -46,7 +50,7 @@ The prior automatic-camera settings and six-second schedule remain available:
 
 ```bash
 .venv/bin/pulsetrace webcam --model models/face_landmarker.task --seconds 60 \
-  --camera-controls off --prepare-seconds 0 --update-seconds 6 \
+  --camera-controls off --prepare-seconds 0 --update-seconds 6 --hold-seconds 0 \
   --output outputs/webcam-controls-off-1
 ```
 

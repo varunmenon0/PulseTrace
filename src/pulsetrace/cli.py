@@ -73,6 +73,8 @@ def main(argv=None):
                       help='After preparation, lock and verify supported native camera modes (default: auto-lock)')
     live.add_argument('--prepare-seconds',type=float,default=3.,help='Initial face-in-view settling time (default: 3 seconds)')
     live.add_argument('--update-seconds',type=float,choices=[2.,6.],default=2.,help='Rolling result refresh interval; each window remains 12 seconds')
+    live.add_argument('--hold-seconds',type=float,default=6.,
+                      help='Maximum age of a retained accepted estimate during brief signal gaps; 0 disables (default: 6 seconds)')
     live.add_argument('--background-roi',nargs=4,type=float,metavar=('X','Y','WIDTH','HEIGHT'),
                       help='Record an independent background rectangle (image fractions); no live screening')
     live.add_argument('--tracking-diagnostics',action='store_true',
@@ -124,6 +126,9 @@ def main(argv=None):
             parser.error('Preparation time must be between 0 and 30 seconds')
         if args.camera_controls=='auto-lock' and args.prepare_seconds==0:
             parser.error('Camera locking requires preparation; use --camera-controls off to skip it')
+        from .display_hold import HoldLastEstimate
+        try:HoldLastEstimate(args.hold_seconds)
+        except ValueError as exc:parser.error(str(exc))
         from .capture import validate_capture_size
         try:args.capture_size=validate_capture_size(None if args.native_resolution else args.capture_size)
         except ValueError as exc:parser.error(str(exc))
@@ -174,7 +179,7 @@ def main(argv=None):
                                          preview=not args.no_preview,background_roi=args.background_roi,
                                          tracking_diagnostics=args.tracking_diagnostics,capture_size=args.capture_size,
                                          prepare_seconds=args.prepare_seconds,camera_controls=args.camera_controls,
-                                         step_seconds=args.update_seconds, **options)
+                                         step_seconds=args.update_seconds,hold_seconds=args.hold_seconds, **options)
             print(json.dumps(summary, indent=2))
             return 0 if summary['estimated_windows'] else 2
         if args.command == "segments":

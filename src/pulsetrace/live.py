@@ -295,15 +295,17 @@ def preview_frame(bgr, points, state, now, background=None):
     video = Image.fromarray(cv2.cvtColor(face, cv2.COLOR_BGR2RGB)).resize((round(w*scale), round(h*scale)))
     image.paste(video, (40+(640-video.width)//2, 120+(480-video.height)//2))
     face_primary=state.get('primary_source')=='face-skin'
-    text(draw, 'Estimated heart rate', (730, 130), 21, '#6E6E73')
+    retained=state['status']=='retained'
+    text(draw, 'Last heart-rate estimate' if retained else 'Estimated heart rate', (730, 130), 21, '#6E6E73')
     value = '—' if state['bpm'] is None else f"{state['bpm']:.1f}"
-    text(draw, value, (723, 185), 85)
+    text(draw, value, (723, 185), 85, '#6E6E73' if retained else '#1D1D1F')
     if state['bpm'] is not None:
         text(draw, 'BPM', (730, 285), 20, '#6E6E73')
     labels = dict(measuring='Gathering clean video', waiting_for_face='Position one face in view',
                   capture_stalled='Camera paused · reading cleared', estimate='Completed-window estimate',
                   unavailable='Signal too weak for a reading', uncertain='Checking the signal',
-                  stabilizing='Waiting for steady light', preparing='Preparing camera')
+                  stabilizing='Waiting for steady light', preparing='Preparing camera',
+                  retained='Updating · showing last estimate')
     scan=state.get('scan')
     preparing=scan is not None and not scan['first_analysis_complete']
     if preparing:
@@ -341,13 +343,15 @@ def preview_frame(bgr, points, state, now, background=None):
         text(draw, 'Waiting for a consistent window', (730, 390), 16, '#6E6E73')
     if unavailable_detail is not None:
         text(draw,unavailable_detail,(730,390),16,'#6E6E73')
-    if state['bpm'] is not None and row['analysis_start_s'] is not None:
+    if retained:
+        text(draw,f"Last update {state['held_estimate']['age_seconds']:.1f}s ago",(730,390),16,'#6E6E73')
+    elif state['bpm'] is not None and row['analysis_start_s'] is not None:
         text(draw, f"{clock(round(row['analysis_start_s']))}–{clock(round(row['analysis_end_s']))} analyzed", (730, 390), 16, '#6E6E73')
     elif state['status'] == 'measuring' and state['next_available_at_s'] is not None:
         remaining = max(0, state['next_available_at_s']-now)
         text(draw, f'First window in {remaining:.1f}s', (730, 390), 16, '#6E6E73')
     from .face_skin import signal_quality
-    quality = signal_quality(row, state['status']) if face_primary else dict(percent=None)
+    quality = signal_quality(row, state.get('measurement_status',state['status'])) if face_primary else dict(percent=None)
     percent = quality['percent']
     color = quality_color(percent)
     text(draw, 'Signal quality', (730, 450), 17, '#6E6E73')
@@ -355,7 +359,7 @@ def preview_frame(bgr, points, state, now, background=None):
     draw.rounded_rectangle((730, 535, 1060, 543), radius=4, fill='#E5E5EA')
     if percent is not None and percent > 0:
         draw.rounded_rectangle((730, 535, 730+330*percent/100, 543), radius=4, fill=color)
-    text(draw, 'Quality reflects signal clarity', (730, 560), 14, '#6E6E73')
+    text(draw, 'Latest window signal clarity' if retained else 'Quality reflects signal clarity', (730, 560), 14, '#6E6E73')
     if scan is not None:
         text(draw,scan['controls_label'],(730,590),13,'#6E6E73')
     text(draw, 'Keep still in steady, diffuse light', (40, 630), 17, '#6E6E73')
@@ -375,7 +379,7 @@ def webcam(tracker, output, *, device=0, sampling='fractional', method='pos', co
            window_policy='continuous', seconds=None, preview=True, agreement_policy='flag', background_roi=None,
            tracking_diagnostics=False,min_peak_fraction=.35,face_skin_diagnostic=False,capture_size=(640,480),primary_source='face-skin',
            stability_policy='off', comparison_diagnostics=None, step_seconds=6.,
-           prepare_seconds=0., camera_controls='off'):
+           prepare_seconds=0., camera_controls='off', hold_seconds=0.):
     from .capture import CameraSession
     from .capture import validate_capture_size
     capture_size=validate_capture_size(capture_size)
@@ -388,6 +392,8 @@ def webcam(tracker, output, *, device=0, sampling='fractional', method='pos', co
         raise ValueError('Unknown camera controls policy')
     if camera_controls=='auto-lock' and prepare_seconds==0:
         raise ValueError('Camera locking requires preparation; use --camera-controls off to skip it')
+    from .display_hold import HoldLastEstimate
+    display=HoldLastEstimate(hold_seconds)
     engine = PulseStream(method=method, consensus=consensus, window_policy=window_policy,
                          agreement_policy=agreement_policy,min_peak_fraction=min_peak_fraction,primary_source=primary_source,
                          stability_policy=stability_policy, comparison_diagnostics=comparison_diagnostics,
@@ -407,6 +413,7 @@ def webcam(tracker, output, *, device=0, sampling='fractional', method='pos', co
             capture_pipeline='independent_latest_frame', capture_timing_version=1,
             timing='Independent acquisition; monotonic frame-read completion times, not camera exposure timestamps')
     metadata['patch_measurements'] = bool(sampler.patches)
+    if hold_seconds:metadata['display_hold']=display.configuration()
     metadata['scan_preparation']=dict(minimum_face_seconds=prepare_seconds,camera_controls=camera_controls,
         discarded_before_measurement=True,progress='Preparation and first-window collection, not confidence')
     metadata['capture_resolution']=dict(requested=None if capture_size is None else list(capture_size),
@@ -496,10 +503,13 @@ def webcam(tracker, output, *, device=0, sampling='fractional', method='pos', co
                         state['scan']=preparation.presentation(engine,now,controls)
                         if not preparation.ready:
                             state.update(status='preparing',bpm=None)
+                        state=display.update(state,now)
                         key = (state['status'], state['session'], state['bpm'])
                         if key != last_state:
                             emit(dict(type='state', source_time_s=now, **state))
-                            print(json.dumps(dict(status=state['status'], bpm=state['bpm'])), flush=True)
+                            console=dict(status=state['status'],bpm=state['bpm'])
+                            if state['status']=='retained':console['last_update_age_seconds']=state['held_estimate']['age_seconds']
+                            print(json.dumps(console),flush=True)
                             last_state = key
                         if preview:
                             frame = camera.latest_preview(include_background=True)
@@ -519,12 +529,13 @@ def webcam(tracker, output, *, device=0, sampling='fractional', method='pos', co
         finally:
             if preview:
                 cv2.destroyAllWindows()
+        now=time.monotonic()-camera.started
         summary = dict(type='summary', mode='webcam', sampled_frames=camera.frames,
             dropped_samples=camera.dropped_samples, finalized_windows=engine.finalized_windows,
             estimated_windows=engine.estimated_windows-engine.uncertain_windows,
             raw_estimated_windows=engine.estimated_windows, uncertain_windows=engine.uncertain_windows,
             resets=engine.resets, interrupted=interrupted,
-            final_state=engine.state(time.monotonic()-camera.started), analysis_seconds=processing,
+            final_state=display.update(engine.state(now),now), analysis_seconds=processing,
             saved_samples=archive.count, samples_file='samples.jsonl',
             capture_timing=camera.statistics(),
             frames_saved=False)
