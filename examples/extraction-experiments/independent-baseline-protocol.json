@@ -1,0 +1,29 @@
+{
+  "version": 1,
+  "purpose": "Offline current larger-face baseline check against independently executed pinned POS and a separately reported fixed-crop ablation",
+  "recording": "subject20",
+  "recording_manifest": "examples/public-demonstration/subject20/source.json",
+  "cohort_scope": "Previously evaluated development recording; reproduction/diagnosis, not unseen accuracy evidence. No fresh cohort access or candidate promotion.",
+  "upstream_commit": "b7500b848f84ad7f86e277b4612563b69f4f88f9",
+  "upstream_git_blobs": {
+    "POS_WANG.py": "3a66a40d84453678a95aa1988dcfd25bd74a6e0c",
+    "utils.py": "a2c1614ef56c875ae317d33800e08cf01a8cc06c",
+    "BaseLoader.py": "d350fad69071b917e3b626d4dc52e52eb48f7d21",
+    "UBFC-rPPG_UNSUPERVISED.yaml": "8d80c20e51492131aa19d1bb06cb89e0ea1c77d3"
+  },
+  "lanes": {
+    "current_face_pos": "Current original integer-rounded larger-face RGB, current POS, current green conflict flag",
+    "independent_face_pos": "Exactly the same larger-face RGB; execute the pinned upstream POS function, capture its raw source before postprocessing; shared current downstream processing and green flag",
+    "independent_fixed_crop_pos": "Separate ROI ablation: first-frame single Haar face, 1.5x expansion, static 72x72 area resize following pinned UBFC unsupervised configuration; upstream POS source with shared current downstream processing and original parent motion/support exclusions"
+  },
+  "current_configuration": {"sampling": "fractional", "primary_source": "face-skin", "patch_measurements": false, "window_seconds": 12, "step_seconds": 2, "lookahead_seconds": 0.5, "max_gap_seconds": 0.25, "window_policy": "continuous", "stability_policy": "off", "agreement_policy": "flag", "min_peak_fraction": 0.35},
+  "pairing": "One video decoding/tracking pass; identical source indices/timestamps per window. No missing-source interpolation or outcome-based support changes. All lanes share original selected continuous support, timestamp interpolation, linear detrend, fourth-order 40-200 BPM bandpass, one-second trim, Welch/log peak, concentration cutoff and disagreement policy.",
+  "crop_fidelity": "Compare locally streamed crops to the actual pinned BaseLoader functions on the first 20 decoded frames. Relocate only the verified cascade path; np.mat compatibility stays local to the upstream namespace. Ambiguous/absent first-frame Haar face is a recorded failure, not a full-frame fallback or recording substitution.",
+  "source_fidelity": "Compare independently captured upstream POS raw waveforms with the existing reference-source adapter on every finite natural window. The original upstream full function executes, but its downstream native filters are not used for the shared-filter primary comparison. This is not a complete native Toolbox benchmark.",
+  "reference": "Existing frozen contact-only Elgendi detector and nominal-window eligibility: original reference timestamps, duplicate timestamps averaged, split gaps >.25s, 60Hz interpolation, 0.5-8Hz second-order filter, one-second edge exclusion, beat bracketing, >=6 intervals, 40-200 BPM RR and beat/spectral agreement <=5 BPM. Compute reference eligibility before any camera prediction. Use actual selected support only when the nominal reference is eligible. No fitted offset or reference choice from camera outputs.",
+  "clock_scope": "Dataset paired video/contact acquisition, assumed shared elapsed origin offset=0. Hardware clock mapping and identity against the official distribution are not independently verified by the mirror hashes.",
+  "personal_archive": "Also compare current and independent POS sources on webcam-skin-glare-1 archived RGB. Preserve all existing window decisions exactly before comparison. No contact reference and no raw frames: report candidate counts/ranges only; no accuracy score or fixed-crop reconstruction.",
+  "reporting": "All finalized windows, source failures, raw POS and flagged estimates, nominal/actual contact validity, per-lane and common-window errors, gains/losses, crop/source parity, source/input hashes, clock caveats and incomplete EOF tail. Overlapping windows are not independent trials.",
+  "selection": "No parameter sweeps, expected user BPM, method switching, threshold changes, auto-selection or live promotion.",
+  "privacy": "Public video/reference and generated crops/measurements remain ignored local files. No camera access, private face video, downloaded sources/models or outputs committed. Runtime estimator files remain unchanged."
+}
