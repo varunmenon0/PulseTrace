@@ -89,25 +89,29 @@ def upstream_cropper(loader,cascade,expected):
     return obj
 
 
-def collect(folder,output,model,cascade,cropper):
+def collect(folder,output,model,cascade,cropper,*,reader_factory=None,allow_crop_failure=False):
     engine=PulseStream(primary_source='face-skin',comparison_diagnostics=False,agreement_policy='flag',step_seconds=2.)
     sampler=FrameSampler(patches=False,face_skin_diagnostic=True)
     meta=dict(mode='independent_baseline_validation',configuration=configuration(engine),
         face_skin_diagnostic=dict(method='pos',mask_version=1,use='primary'),patch_measurements=False,
         frames_saved=False,synthetic=False)
-    samples=[];readings=[];groups={};crops=[];first_frames=[];first_crops=[];box=None
+    samples=[];readings=[];groups={};crops=[];first_frames=[];first_crops=[];box=None;crop_error=None
     frame_digest=hashlib.sha256()
+    reader_factory=reader_factory or VideoReader
     with event_log(output,meta) as emit,SampleWriter(output/'samples.jsonl',meta) as archive, \
-            VideoReader(folder/'vid.avi') as reader,FaceTracker(model) as tracker:
+            reader_factory(folder/'vid.avi') as reader,FaceTracker(model) as tracker:
         for frame in reader:
             rgb=cv2.cvtColor(frame.bgr,cv2.COLOR_BGR2RGB)
-            if box is None:
+            if box is None and crop_error is None:
                 # Disclose and reject the native loader's ambiguous/full-frame
                 # fallbacks; never substitute a different recording.
-                box=first_face_box(rgb,cv2.CascadeClassifier(str(cascade)))
-            crop=crop_face(rgb,box)
-            if len(first_frames)<20:first_frames.append(rgb.copy());first_crops.append(crop.copy())
-            crops.append(crop.mean(axis=(0,1)))
+                try:box=first_face_box(rgb,cv2.CascadeClassifier(str(cascade)))
+                except ValueError as exc:
+                    if not allow_crop_failure:raise
+                    crop_error=str(exc)
+            crop=None if box is None else crop_face(rgb,box)
+            if crop is not None and len(first_frames)<20:first_frames.append(rgb.copy());first_crops.append(crop.copy())
+            crops.append(np.full(3,np.nan) if crop is None else crop.mean(axis=(0,1)))
             frame_digest.update(frame.index.to_bytes(8,'little'));frame_digest.update(frame.bgr.tobytes())
             sample=sampler.sample(frame.bgr,tracker.detect(frame.bgr,frame.time),frame.time)
             samples.append(sample);archive.write(sample)
@@ -121,11 +125,14 @@ def collect(folder,output,model,cascade,cropper):
             incomplete_tail='No EOF flush or fabricated future samples')
         emit(dict(type='summary',**summary))
     write(output/'stream-summary.json',summary)
-    native=cropper.crop_face_resize(np.asarray(first_frames),True,'HC',True,1.5,False,30,False,72,72)
-    np.testing.assert_array_equal(native,np.asarray(first_crops))
+    native=None
+    if first_frames:
+        native=cropper.crop_face_resize(np.asarray(first_frames),True,'HC',True,1.5,False,30,False,72,72)
+        np.testing.assert_array_equal(native,np.asarray(first_crops))
     np.savez_compressed(output/'fixed-crop-means.npz',time=np.array([s.time for s in samples]),rgb=np.array(crops))
     return samples,[r.to_dict() for r in readings],np.array(crops),dict(**summary,
-        first_face_box=box.tolist(),crop_parity_frames=len(first_frames),crop_max_difference=float(np.max(abs(native-np.asarray(first_crops)))),
+        first_face_box=None if box is None else box.tolist(),crop_error=crop_error,crop_parity_frames=len(first_frames),
+        crop_max_difference=None if native is None else float(np.max(abs(native-np.asarray(first_crops)))),
         decoded_frames_sha256=frame_digest.hexdigest())
 
 
@@ -149,22 +156,25 @@ def outcome(times,rgb,independent=None):
         pos=detail(pos),green=detail(green))
 
 
-def compare(samples,windows,independent,*,crop_rgb=None,segments=None):
+def compare(samples,windows,independent,*,crop_rgb=None,segments=None,reference_provider=None):
     times=np.array([s.time for s in samples]);skin=np.array([s.face_skin['rgb'] for s in samples]);rows=[]
     if crop_rgb is not None and np.shape(crop_rgb)!=(len(samples),3):
         raise ValueError('Fixed-crop measurements must match every original frame')
+    if segments is not None and reference_provider is not None:raise ValueError('Choose one explicit reference source')
+    reference=reference_provider
+    if segments is not None:reference=lambda start,end:automatic_reference(segments,start,end)
     for window in windows:
         q=window['quality'];start,end=window['start_s'],window['end_s']
         a,b=q.get('selected_support_start_s'),q.get('selected_support_end_s')
         # Eligibility and contact rates are computed before invoking any source.
-        nominal=None if segments is None else automatic_reference(segments,start,end)
+        nominal=None if reference is None else reference(start,end)
         selected=(times>=a)&(times<=b) if a is not None and b is not None else np.zeros(len(times),bool)
         support=None
         if np.any(selected):
             from pulsetrace.signal import prepare_series
             grid,_,fs,_,_=prepare_series(times[selected],np.ones((int(selected.sum()),3)),min_seconds=10.)
             support=dict(start_s=float(grid[0]),end_s=float(grid[-1]),samples=len(grid),sample_rate=fs)
-        actual=None if segments is None or support is None else automatic_reference(segments,support['start_s'],support['end_s'])
+        actual=None if reference is None or support is None else reference(support['start_s'],support['end_s'])
         row=dict(start_s=start,end_s=end,session=window['session'],support=support,
             selected_indices_sha256=hashlib.sha256(np.flatnonzero(selected).astype('<i8').tobytes()).hexdigest(),
             nominal_reference=nominal,actual_reference=actual,outcomes={})

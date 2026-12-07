@@ -98,6 +98,10 @@ raw source frames. Timestamped manual pulse marks could supply a coarse
 comparison if no sensor is available, but would not be sensor-quality ground
 truth. Camera-only measurements cannot independently validate their own pulse.
 
+The separate [manual camera recording workflow](MANUAL_CAMERA_VALIDATION.md)
+now saves lossless source frames and timestamped pulse clicks for that next
+diagnostic step. It does not change the live estimator.
+
 ## Reproduce
 
 Keep all downloads and results local. The source manifest includes the required

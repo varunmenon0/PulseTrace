@@ -1,0 +1,110 @@
+# Local camera recording with manual pulse marks
+
+December 7, 2026, on `codex/rppg-recovery`. This is a separate diagnostic
+workflow. The larger-face live estimator, filters, motion exclusions and
+acceptance rules are unchanged. Nothing is merged.
+
+## Record one session
+
+**This command saves face video locally.** Unlike the usual webcam sample
+archive, it retains lossless processed camera frames for later inspection.
+There is no audio capture or upload. Keep the output private and uncommitted.
+
+From the working repository:
+
+```bash
+cd "/Users/varun/Documents/ChatGPT/pulse trace"
+.venv/bin/python scripts/record_validation_session.py \
+  --seconds 60 --output outputs/webcam-manual-validation-1
+```
+
+1. Close other camera apps. Use steady, even lighting and keep the screen
+   brightness, camera angle and your position fixed for this test.
+2. Let the preview prepare. Find your wrist pulse with one hand and position
+   the other hand on the mouse or trackpad. Support your arms to limit movement.
+3. Click **Start 60-second recording** when ready. This first click starts the
+   recording; it is not a pulse mark.
+4. Click the large button once for each pulse you actually feel. Do not click
+   to a guessed rhythm, and do not add replacement clicks for missed beats.
+   If you lose the pulse, stop marking until you feel it again.
+5. The **preview deliberately stays still** during recording. The camera
+   continues saving frames and clicks. There is no countdown or click feedback
+   that could repeatedly change the light on your face. The window closes
+   automatically after 60 seconds; Q or Escape stops early.
+6. Wait for the saved-frame check and final status in Terminal. A failed check
+   is reported rather than silently using a lossy or mismatched video.
+
+Use a new output directory for every attempt, such as
+`outputs/webcam-manual-validation-2`. Existing directories are never overwritten.
+The optional `--camera 1` selects a different camera. Do not change the lighting
+midway through this initial controlled recording.
+
+## What is saved
+
+The recorder uses the existing camera acquisition path with a 640×480 request
+and processing bound, automatic device controls and no requested FPS change.
+It runs no face tracker or heart-rate estimator during acquisition.
+
+| File | Contents |
+|---|---|
+| `vid.avi` | Lossless FFV1 processed BGR frames; not sensor RAW |
+| `frames.jsonl` | Every saved frame's index, original host timestamp, shape and pixel checksum |
+| `marks.jsonl` | Every pulse click, without debounce or missed-beat repair |
+| `session.json` | Status, protocol/code identity, camera statistics, file hashes and frame verification |
+
+Video playback uses a nominal 30 FPS. Analysis instead uses the individual
+logged acquisition times. These are host frame-read completion times, not
+verified sensor exposure timestamps. Click times use the same host clock at
+input callback processing; human reaction and input-delivery delays are unknown.
+Acquisition or sampling losses remain visible in the camera statistics and
+timestamp gaps. Byte-identical decoding does not prove sensor cadence.
+
+## Analyze later
+
+With the pinned upstream files, crop assets and face model already prepared in
+this working copy:
+
+```bash
+.venv/bin/python scripts/analyze_validation_session.py \
+  outputs/webcam-manual-validation-1 \
+  --output outputs/webcam-manual-validation-1-analysis
+```
+
+The analysis directory must also be new. Source and asset setup is described
+in [the independent baseline check](INDEPENDENT_BASELINE_VALIDATION.md).
+Analysis verifies the recording hashes and every decoded frame, then compares
+current larger-face POS and independent pinned POS on identical RGB samples,
+plus the separately reported static crop. If the first-frame static crop is
+ambiguous or unavailable, that alternative stays missing; there is no full-frame
+substitution or later retry.
+
+The original 12-second windows, two-second steps, motion exclusions and shared
+filters remain fixed. Manual reference eligibility is calculated before
+predictions: nominal and actual support must be bracketed by marks, span at
+least ten seconds and overlap at least six marked intervals. Intervals outside
+0.3–1.5 seconds withhold comparisons. Every camera window remains in the report,
+including unavailable and unreferenced windows. No expected BPM or fitted time
+offset is used.
+
+The report labels differences from manual marks separately from accuracy.
+Manual tapping is a coarse comparator: missed or extra clicks inside the allowed
+interval range can remain undetected, and tapping can induce pulse-synchronous
+movement. Agreement with clicks alone does not establish a physiological signal.
+A synchronized independent pulse sensor would provide stronger evidence.
+
+## Workflow verification
+
+The instrumentation fixture used all 2,016 frames of the previously evaluated
+public subject-20 video, with **synthetic marks generated by the existing contact
+beat detector**. It is not a new human annotation or personal accuracy test.
+The video was deliberately encoded at 15 playback FPS while retaining its
+original approximately 29.5 FPS timestamps. Every frame decoded byte for byte;
+all 28 finalized windows reproduced the earlier camera outputs and selected
+support exactly, including the crop alternative. This checks clock and pixel
+preservation, not accuracy improvement. The UI was inspected with placeholder
+images; the user's camera was not opened during development.
+
+Validation: 657 tests passed, with one optional model-backed integration test
+skipped. Source and wheel builds passed. Archive inspection found no private
+recordings, outputs, downloaded models or local environment files; the existing
+public demonstration video remains included in the source archive.
