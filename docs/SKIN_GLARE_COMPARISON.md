@@ -207,3 +207,8 @@ Keep the pipeline fixed and report wrong candidates as well as abstentions.
 Existing averages cannot reconstruct exposure history, lamp flicker, skin
 membership or alternative image processing. Detailed per-frame analysis and the
 diagnostic figure remain under ignored local outputs; no recordings are committed.
+
+The follow-up [independent same-frame baseline check](INDEPENDENT_BASELINE_VALIDATION.md)
+executes pinned POS code on a public video/contact pair and the latest archived
+face RGB. It leaves all live defaults unchanged and does not establish a
+personal camera accuracy fix.

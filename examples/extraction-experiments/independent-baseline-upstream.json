@@ -1,0 +1,41 @@
+{
+  "recording": "independent-baseline-upstream",
+  "upstream_commit": "b7500b848f84ad7f86e277b4612563b69f4f88f9",
+  "files": {
+    "POS_WANG.py": {
+      "url": "https://raw.githubusercontent.com/ubicomplab/rPPG-Toolbox/b7500b848f84ad7f86e277b4612563b69f4f88f9/unsupervised_methods/methods/POS_WANG.py",
+      "bytes": 1422,
+      "sha256": "2dbc5bb5909a394ade434705e3d68bb680a50920f860508f06dfb751a492e844"
+    },
+    "CHROME_DEHAAN.py": {
+      "url": "https://raw.githubusercontent.com/ubicomplab/rPPG-Toolbox/b7500b848f84ad7f86e277b4612563b69f4f88f9/unsupervised_methods/methods/CHROME_DEHAAN.py",
+      "bytes": 1844,
+      "sha256": "523e24e1f8c8300d039571936486e72b9a4cdab9c402707989655f031813f424"
+    },
+    "utils.py": {
+      "url": "https://raw.githubusercontent.com/ubicomplab/rPPG-Toolbox/b7500b848f84ad7f86e277b4612563b69f4f88f9/unsupervised_methods/utils.py",
+      "bytes": 1090,
+      "sha256": "9e9a2c7c37e49e47603665eab1c7c20f7607511ec24f9a85a74ae0c699c351ac"
+    },
+    "UBFC-rPPG_UNSUPERVISED.yaml": {
+      "url": "https://raw.githubusercontent.com/ubicomplab/rPPG-Toolbox/b7500b848f84ad7f86e277b4612563b69f4f88f9/configs/infer_configs/UBFC-rPPG_UNSUPERVISED.yaml",
+      "bytes": 1631,
+      "sha256": "a862c2ce1967c6c37996130f89281562f727a39142308fb09728fce69aae6665"
+    },
+    "BaseLoader.py": {
+      "url": "https://raw.githubusercontent.com/ubicomplab/rPPG-Toolbox/b7500b848f84ad7f86e277b4612563b69f4f88f9/dataset/data_loader/BaseLoader.py",
+      "bytes": 29438,
+      "sha256": "8424eca26a90d45cfdb1db592591130666d1efe46468778ecbc33f7d5ec4e5a5"
+    },
+    "haarcascade_frontalface_default.xml": {
+      "url": "https://raw.githubusercontent.com/ubicomplab/rPPG-Toolbox/b7500b848f84ad7f86e277b4612563b69f4f88f9/dataset/haarcascade_frontalface_default.xml",
+      "bytes": 930127,
+      "sha256": "0f7d4527844eb514d4a4948e822da90fbb16a34a0bbbbc6adc6498747a5aafb0"
+    },
+    "LICENSE": {
+      "url": "https://raw.githubusercontent.com/ubicomplab/rPPG-Toolbox/b7500b848f84ad7f86e277b4612563b69f4f88f9/LICENSE",
+      "bytes": 8886,
+      "sha256": "a2d16c386a18fc6c88ce0ff9d4593082f74a041c96e92ca9e2d89731955f1e1c"
+    }
+  }
+}
