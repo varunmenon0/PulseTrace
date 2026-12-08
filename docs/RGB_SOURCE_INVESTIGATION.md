@@ -193,3 +193,26 @@ On the four scored manual windows shared with the full-boundary control, weighti
 The same offline fallback rule from the prior experiment applied only to larger-face spectral rejections. Edge weighting recovered the same four marked windows, with errors of 3.16, 3.27, 0.87 and 0.31 BPM. The combined result returned 14 scored estimates at 4.61 BPM mean difference, compared with 14 at 4.87 BPM for the full-boundary fallback and 10 at 5.70 BPM for production alone. Each wider variant recovered just one scored gap and its error was 8.56 BPM. The public recording added zero fallback estimates. The second manually marked session remains the only scored webcam recording for these decisions. Use the same replay command above with a fresh output filename to include the geometry variants.
 
 Separate synthetic checks verified uniform color across the geometry variants, missing landmarks and exclusion of clipped pixels in the skin-screened variant.
+
+### Public-widget contours with repeated scan updates
+
+This experiment used the MediaPipe landmark indices for the forehead and cheeks observed in the public widget. OpenCV filled the ordered contours in a tight crop. Separate lanes evaluated the full mask, the existing skin and glare screen per frame, cached skin membership, and cached membership after PulseTrace's experimental landmark smoother. Every crop fit within the 192-pixel cap. Each fixed-window lane used the same original exclusions, frame-index hashes, pose inputs and regional estimator as the preceding comparison. [Bodly public widget](https://bodly.app/_next/static/chunks/4028-72ec145f3488da73.js)
+
+The second comparison fed the resampled RGB into the same browser-scan replay, including the short regional agreement check, harmonic weighting, motion regression and two successive candidates within 5 BPM. Fresh means a newly accepted candidate. The rolling scan uses its own tracking availability rule and is sampled at the original window endpoints for scoring.
+
+| Sampling and scan | Manual 2 returned / scored | Manual mean absolute difference (BPM) | Public returned / scored | Public mean absolute difference (BPM) |
+|---|---:|---:|---:|---:|
+| Original regions, rolling | 5 / 4 | 8.15 | 24 / 22 | 1.13 |
+| PulseTrace edge weights, rolling | 8 / 6 | 1.94 | 24 / 22 | 1.22 |
+| Public-widget contours, rolling | 5 / 5 | 14.40 | 27 / 24 | 1.46 |
+| Public-widget contours with cached screen, rolling | 5 / 5 | 14.52 | 27 / 24 | 1.47 |
+| Public-widget contours with smoothing and cached screen, rolling | 10 / 9 | 14.47 | 26 / 23 | 1.50 |
+| PulseTrace edge weights, fixed support | 9 / 7 | 4.40 | 10 / 9 | 1.01 |
+| Public-widget contours, fixed support | 8 / 7 | 14.35 | 12 / 10 | 1.59 |
+| Public-widget contours with smoothing and cached screen, fixed support | 11 / 10 | 15.54 | 12 / 10 | 1.65 |
+
+On the three manual reference windows shared by the original and edge-weighted rolling scans, mean difference fell from 10.40 to 1.18 BPM. On the 22 shared public windows it rose from 1.13 to 1.22 BPM. In the marked session the edge-weighted scan produced 43 fresh half-second updates versus 30 for the original regions. Its first estimate appeared at the same 6.5 seconds into capture. Half-second updates overlap and are not independent accuracy observations.
+
+Restricting the rolling edge-weighted scan to larger-face spectral rejections recovered the same four scored manual readings as the fixed-window fallback and produced the same 4.61 BPM overall mean difference. The smoothed widget contours recovered three scored gaps, two with errors over 17 BPM. No rolling fallback recovered a spectral gap on the public clip. Manual 1 had no usable reference. The replay therefore supports further testing of PulseTrace edge weighting and repeated candidates together. The tested widget contours, cached screening and smoothing have mixed availability and worse marked-session errors.
+
+The saved-camera comparison uses the local MediaPipe model, existing landmarks and original frame cadence. Browser-specific capture settings, detector scheduling and exact CSS/canvas rendering are outside this experiment. A synthetic frame verified contour filling, cache reuse, clipped pixel rejection and clearing the sampler after face loss. The same saved-video replay command above now includes the contour lanes and writes fresh and held values in a separate rolling section.

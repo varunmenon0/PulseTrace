@@ -7,7 +7,7 @@ from pathlib import Path
 import cv2
 import numpy as np
 
-from probe_browser_scan import QUALITY_MIN, estimate
+from probe_browser_scan import QUALITY_MIN, estimate, scan
 from probe_rgb_leads import read_rows, stats
 from pulsetrace.regions import REGIONS, extract_regions
 from pulsetrace.skin_screening import original_mask, pixel_selection
@@ -16,7 +16,17 @@ from pulsetrace.video import VideoReader
 from record_validation_session import ClockedVideo, load_session
 
 LANES = ("baseline", "original_regions", "inset_integer", "native_crop", "crop", "skin", "cached_skin", "smoothed_skin",
-         "edge_taper", "broad_regions", "broad_edge_taper", "broad_skin")
+         "edge_taper", "broad_regions", "broad_edge_taper", "broad_skin",
+         "contours", "contours_screened", "contours_cached", "contours_smoothed")
+
+# MediaPipe mesh indices identify the anatomical contours in the public widget.
+CONTOURS = (
+    (69, 108, 151, 337, 299, 296, 336, 9, 107, 66),
+    (116, 117, 118, 101, 36, 203, 206, 216, 192, 213, 147, 123),
+    (345, 346, 347, 330, 266, 423, 426, 436, 416, 433, 376, 352),
+)
+ROLLING_LANES = ("original_regions", "edge_taper", "contours", "contours_cached", "contours_smoothed")
+
 
 
 class LandmarkSmoother:
@@ -41,7 +51,8 @@ class LandmarkSmoother:
 
 
 class CropSampler:
-    def __init__(self, max_edge=192):
+    def __init__(self, max_edge=192, *, contours=None):
+        self.contours = contours
         self.max_edge = max_edge
         self.resized_frames = 0
         self.key = self.membership = None
@@ -52,7 +63,7 @@ class CropSampler:
         if points is None:
             self.key = self.membership = None
             return empty
-        groups = [points[list(indices)] for indices in REGIONS.values()]
+        groups = [points[list(indices)] for indices in (self.contours or REGIONS.values())]
         all_points = np.concatenate(groups)
         lo = np.floor(all_points.min(axis=0)).astype(int)-2
         hi = np.ceil(all_points.max(axis=0)).astype(int)+3
@@ -76,7 +87,10 @@ class CropSampler:
             for vertices in groups:
                 vertices = np.rint((vertices-lo)*size/extent).astype(np.int32)
                 mask = np.zeros(crop.shape[:2], np.uint8)
-                cv2.fillConvexPoly(mask, cv2.convexHull(vertices), 1)
+                if self.contours is None:
+                    cv2.fillConvexPoly(mask, cv2.convexHull(vertices), 1)
+                else:
+                    cv2.fillPoly(mask, [vertices], 1)
                 masks.append(mask.ravel().astype(bool))
             geometry = np.array(masks)
             self.key, self.membership = key, (geometry, geometry & keep)
@@ -129,6 +143,7 @@ def sample_video(video, model, archive_samples, expected_digest):
     digest = hashlib.sha256()
     smoother = LandmarkSmoother()
     native_crop, crop, smooth_crop = CropSampler(max_edge=float("inf")), CropSampler(), CropSampler()
+    contour_crop, contour_smooth = CropSampler(contours=CONTOURS), CropSampler(contours=CONTOURS)
     values = []
     with reader, FaceTracker(model) as tracker:
         for frame, archived in zip(reader, archive_samples, strict=True):
@@ -140,6 +155,7 @@ def sample_video(video, model, archive_samples, expected_digest):
             if archived["reset_reason"]:
                 smoother = LandmarkSmoother()
                 native_crop.key = crop.key = smooth_crop.key = None
+                contour_crop.key = contour_smooth.key = None
             smoothed = smoother.update(points, frame.time)
             raw = crop.sample(frame.bgr, points)
             smooth = smooth_crop.sample(frame.bgr, smoothed)[2]
@@ -149,10 +165,15 @@ def sample_video(video, model, archive_samples, expected_digest):
                 colors, _, _ = extract_regions(frame.bgr, points)
                 inset = np.stack(list(colors.values()))
             shape_variants = geometry_variants(frame.bgr, points)
-            values.append(np.concatenate((inset[None], native[None], raw, smooth[None], shape_variants), axis=0))
+            contours = contour_crop.sample(frame.bgr, points)
+            smooth_contours = contour_smooth.sample(frame.bgr, smoothed)[2]
+            values.append(np.concatenate((inset[None], native[None], raw, smooth[None], shape_variants,
+                                          contours, smooth_contours[None]), axis=0))
     if digest.hexdigest() != expected_digest:
         raise ValueError("Decoded frames differ from original analysis")
-    return np.stack(values), [crop.cache_hits, smooth_crop.cache_hits], crop.resized_frames
+    return (np.stack(values), [crop.cache_hits, smooth_crop.cache_hits], crop.resized_frames,
+            dict(cached_hits=contour_crop.cache_hits, smoothed_hits=contour_smooth.cache_hits,
+                 resized=contour_crop.resized_frames, smoothed_resized=contour_smooth.resized_frames))
 
 
 def run(folder, video, model):
@@ -166,8 +187,9 @@ def run(folder, video, model):
     times = np.array([s["time_s"] for s in samples])
     original = np.array([[s["rgb"][name] for name in REGIONS] for s in samples], float)
     geometry = np.array([s["geometry"]["forehead"] for s in samples], float)[:, [0, 1, 4]]
-    crops, hits, resized = sample_video(video, model, samples, report["capture"]["decoded_frames_sha256"])
+    crops, hits, resized, contour_stats = sample_video(video, model, samples, report["capture"]["decoded_frames_sha256"])
     values = np.concatenate((original[:, None], crops), axis=1)
+    rolling = {name: scan(samples, regional_rgb=values[:, LANES.index(name)-1]) for name in ROLLING_LANES}
     rows = []
     for event, ref in zip(events, report["windows"], strict=True):
         assert (event["start_s"], event["end_s"]) == (ref["start_s"], ref["end_s"])
@@ -184,10 +206,15 @@ def run(folder, video, model):
                     result = estimate(times[chosen], rgb, geometry[chosen])
                     if result is not None and result[1] >= QUALITY_MIN:
                         estimates[name] = result[0]
-        rows.append(dict(end=event["end_s"], reference=ref["nominal_reference"]["bpm"], estimates=estimates))
-    return dict(rows=rows, scores={name: stats(rows, name) for name in LANES},
+        end = event["end_s"]
+        for name, updates in rolling.items():
+            nearest = next((row for row in reversed(updates) if end-.51 < row["time_s"] <= end+1e-8), None)
+            estimates[f"rolling_{name}"] = nearest["fresh_bpm"] if nearest is not None else None
+        rows.append(dict(end=end, reference=ref["nominal_reference"]["bpm"], estimates=estimates))
+    return dict(rows=rows, scores={name: stats(rows, name) for name in rows[0]["estimates"]},
                 complete_frames=dict(zip(LANES[1:], np.isfinite(values).all(axis=(2, 3)).sum(axis=0).tolist())),
-                cache_hits=hits, resized_frames=resized, frames=len(samples))
+                cache_hits=hits, resized_frames=resized, contour_sampling=contour_stats,
+                rolling=rolling, frames=len(samples))
 
 
 if __name__ == "__main__":

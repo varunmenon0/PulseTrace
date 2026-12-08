@@ -72,9 +72,10 @@ def estimate(time, rgb, geometry, *, early=False):
     return bpm, quality
 
 
-def scan(samples):
+def scan(samples, *, regional_rgb=None):
     times = np.array([s["time_s"] for s in samples])
-    rgb = np.array([[s["rgb"][name] for name in REGIONS] for s in samples], float)
+    rgb = (np.array([[s["rgb"][name] for name in REGIONS] for s in samples], float)
+           if regional_rgb is None else regional_rgb)
     geometry = np.array([s["geometry"]["forehead"] for s in samples], float)[:, [0, 1, 4]]
     valid = np.isfinite(rgb).all(axis=(1, 2)) & (rgb > 0).all(axis=(1, 2))
     previous_early = previous_regular = None
