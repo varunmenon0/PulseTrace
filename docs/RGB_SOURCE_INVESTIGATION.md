@@ -114,3 +114,33 @@ Reproduce from the repository root with a new output file:
   outputs/webcam-noise-check-1 \
   --output outputs/bodly-harmonics-replay.json
 ```
+
+## Browser scan as a combined pipeline
+
+The public Bodly heart-rate widget uses camera-frame callbacks to avoid duplicate frames and prefers capture or presentation timestamps when they are close to the browser clock. MediaPipe runs on the GPU when available and falls back to the CPU. Tracking runs less often when inference slows. The sample path smooths landmark motion with a speed-dependent filter, downsizes a tight crop, and caches skin-screened membership for forehead and cheek polygons. The camera setup tries capability-dependent zoom, exposure compensation and manual locks. Browser settings and tracker masks need a fresh capture comparison. [Public widget](https://bodly.app/_next/static/chunks/4028-72ec145f3488da73.js)
+
+Bodly accumulates overlapping POS segments, bandpasses and clips the waveform, combines the three regions with harmonic quality weights and evaluates an optional motion correction. Its early path checks for agreement across all three regions and the combined waveform. The regular path checks every half second, confirms repeated candidates and can fall back to a median of agreeing eight-second windows. The results code also derives beat timing and other metrics and passes some results to analytics and embedded consumers. This PulseTrace experiment covers pulse rate and display timing using the saved RGB and geometry. [Public widget](https://bodly.app/_next/static/chunks/4028-72ec145f3488da73.js)
+
+The independent replay used the existing POS sum control, 30 Hz interpolation, SciPy filters and spectral analysis, quality-weighted regional fusion, motion regression, a short startup check and repeated rolling candidates. The scan uses the recorded parent regions and its own availability rule. A separate fixed-support variant verifies the selected frame-index hashes in the reference report and uses the original clean intervals and region exclusions, with the alternate signal chain. Reported time starts at the first archived sample and excludes camera preparation. Both methods were scored at the original window endpoints, against the corresponding nominal reference where available. Only fresh readings count in the table.
+
+| Recording | Larger-face returned / total | Fixed-support regional scan | Rolling scan at original endpoints | First unconfirmed baseline estimate → first confirmed scan estimate |
+|---|---:|---:|---:|---:|
+| Cleaner webcam | 18 / 21 | 2 / 21 | 2 / 21 | 12.5 s → 15.0 s |
+| Manually marked webcam | 12 / 24 | 6 / 24 | 5 / 24 | 12.5 s → 6.5 s |
+| Public contact-reference video | 25 / 28 | 10 / 28 | 24 / 28 | 12.5 s → 6.5 s |
+| Latest webcam | 7 / 22 | 9 / 22 | 7 / 22 | 14.5 s → 19.5 s |
+
+On the marked recording the mean difference was 5.70 BPM on ten baseline windows and 8.15 BPM on four rolling scan windows, with one common scored window. On the public clip the mean difference was 1.37 BPM for baseline and 1.14 for the rolling scan on 21 shared scored windows. The webcam availability loss blocks promoting the combined scan. The browser review points to adaptive landmark smoothing and cached pixel sampling as distinct inputs for an independent same-frame comparison.
+
+In synthetic controls, constant color produced no reading. Periodic global color variation at 60, 84 and 144 cycles/minute produced corresponding long-window estimates and early estimates within 1.2 BPM. This demonstrates how motion or light can mimic a pulse when all regions are exposed to the same variation.
+
+Reproduce with a fresh output filename:
+
+```sh
+.venv/bin/python scripts/probe_browser_scan.py \
+  outputs/webcam-noise-check-1 \
+  outputs/webcam-manual-validation-2-analysis \
+  outputs/independent-baseline-validation-3 \
+  outputs/webcam-confirm-1 \
+  --output outputs/browser-scan-comparison.json
+```

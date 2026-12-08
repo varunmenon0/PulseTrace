@@ -45,8 +45,7 @@ def source(rgb, fs, method):
 def regional(time, regions, rgb):
     # Phase-preserving waveform fusion on identical grids. Use the original
     # channel comparison downstream. Flat regions contribute zero weight.
-    from pulsetrace.face_skin import short_corroboration
-from pulsetrace.signal import prepare_series
+    from pulsetrace.signal import prepare_series
     waves, weights = [], []
     for region in regions:
         _, values, fs, _, _ = prepare_series(time, region)
