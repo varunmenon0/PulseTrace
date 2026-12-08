@@ -175,3 +175,21 @@ Reproduce using the original saved video, the matching archive and a fresh outpu
   outputs/webcam-manual-validation-2/vid.avi \
   --output outputs/crop-sampling-comparison.json
 ```
+
+### Region width and boundary weighting
+
+This follow-up again decoded the same 5,563 frames and kept the selected support, pose inputs, motion exclusions, pulse calculation and quality cutoff fixed. The wider geometry expands each parent polygon 25% about its centroid and intersects it with the existing face mask, including the eye and mouth exclusions. It tests the broader coverage seen in Bodly's sampler using PulseTrace landmarks. A separate edge treatment weights pixels by distance from the mask boundary until they are three pixels inside. We compared that treatment on both polygon sizes and tested the existing skin screen on the wider masks. [Bodly public widget](https://bodly.app/_next/static/chunks/4028-72ec145f3488da73.js)
+
+| Sampler | Manual 2 returned / scored | Manual mean absolute difference (BPM) | Public returned / scored | Public mean absolute difference (BPM) | Manual 1 returned |
+|---|---:|---:|---:|---:|---:|
+| Native full-boundary control | 6 / 4 | 2.80 | 12 / 10 | 1.45 | 13 |
+| Existing polygon size with edge weights | 9 / 7 | 4.40 | 10 / 9 | 1.01 | 12 |
+| Wider polygons | 7 / 5 | 5.29 | 12 / 10 | 1.37 | 11 |
+| Wider polygons with edge weights | 7 / 5 | 4.81 | 11 / 9 | 0.99 | 12 |
+| Wider polygons with skin screening | 9 / 7 | 6.25 | 12 / 10 | 1.37 | 12 |
+
+On the four scored manual windows shared with the full-boundary control, weighting the edges of the original polygons reduced the average difference from 2.80 to 1.90 BPM. On nine shared public windows it moved from 1.08 to 1.01 BPM. The averages in the table reflect all readings each method returned, including extra manual readings from the weighted sampler.
+
+The same offline fallback rule from the prior experiment applied only to larger-face spectral rejections. Edge weighting recovered the same four marked windows, with errors of 3.16, 3.27, 0.87 and 0.31 BPM. The combined result returned 14 scored estimates at 4.61 BPM mean difference, compared with 14 at 4.87 BPM for the full-boundary fallback and 10 at 5.70 BPM for production alone. Each wider variant recovered just one scored gap and its error was 8.56 BPM. The public recording added zero fallback estimates. The second manually marked session remains the only scored webcam recording for these decisions. Use the same replay command above with a fresh output filename to include the geometry variants.
+
+Separate synthetic checks verified uniform color across the geometry variants, missing landmarks and exclusion of clipped pixels in the skin-screened variant.

@@ -10,12 +10,13 @@ import numpy as np
 from probe_browser_scan import QUALITY_MIN, estimate
 from probe_rgb_leads import read_rows, stats
 from pulsetrace.regions import REGIONS, extract_regions
-from pulsetrace.skin_screening import pixel_selection
+from pulsetrace.skin_screening import original_mask, pixel_selection
 from pulsetrace.tracking import FaceTracker
 from pulsetrace.video import VideoReader
 from record_validation_session import ClockedVideo, load_session
 
-LANES = ("baseline", "original_regions", "inset_integer", "native_crop", "crop", "skin", "cached_skin", "smoothed_skin")
+LANES = ("baseline", "original_regions", "inset_integer", "native_crop", "crop", "skin", "cached_skin", "smoothed_skin",
+         "edge_taper", "broad_regions", "broad_edge_taper", "broad_skin")
 
 
 class LandmarkSmoother:
@@ -87,6 +88,42 @@ class CropSampler:
         return empty
 
 
+def geometry_variants(frame, points):
+    """Compare wider polygons and soft weights at the boundary on native pixels."""
+    result = np.full((4, len(REGIONS), 3), np.nan)
+    if points is None:
+        return result
+    face = original_mask(frame, points)
+    if face is None:
+        return result
+    for index, indices in enumerate(REGIONS.values()):
+        vertices = points[list(indices)]
+        center = vertices.mean(axis=0)
+        broad = center + 1.25*(vertices-center)
+        lo = np.maximum(0, np.floor(broad.min(axis=0)).astype(int)-2)
+        hi = np.minimum(frame.shape[:2][::-1], np.ceil(broad.max(axis=0)).astype(int)+3)
+        x, y = lo
+        width, height = hi-lo
+        rgb = frame[y:y+height, x:x+width, ::-1].reshape(-1, 3)
+        skin = pixel_selection(rgb)[-1]
+        interior = face[y:y+height, x:x+width]
+        masks = []
+        for corners in (vertices, broad):
+            raster = np.zeros((height, width), np.uint8)
+            hull = cv2.convexHull(np.rint(corners-lo).astype(np.int32))
+            cv2.fillConvexPoly(raster, hull, 1)
+            masks.append(raster)
+        compact, wider = masks
+        wider &= interior
+        compact_weight = cv2.distanceTransform(compact, cv2.DIST_L2, 3).clip(0, 3)/3
+        broad_weight = cv2.distanceTransform(wider, cv2.DIST_L2, 3).clip(0, 3)/3
+        weights = (compact_weight.ravel(), wider.ravel(), broad_weight.ravel(), wider.ravel() & skin)
+        for lane, weight in enumerate(weights):
+            if weight.sum() >= 6:
+                result[lane, index] = np.average(rgb, axis=0, weights=weight)
+    return result
+
+
 def sample_video(video, model, archive_samples, expected_digest):
     reader = ClockedVideo(video, load_session(video.parent)[1]) if (video.parent/"frames.jsonl").exists() else VideoReader(video)
     digest = hashlib.sha256()
@@ -111,7 +148,8 @@ def sample_video(video, model, archive_samples, expected_digest):
             if points is not None:
                 colors, _, _ = extract_regions(frame.bgr, points)
                 inset = np.stack(list(colors.values()))
-            values.append(np.concatenate((inset[None], native[None], raw, smooth[None]), axis=0))
+            shape_variants = geometry_variants(frame.bgr, points)
+            values.append(np.concatenate((inset[None], native[None], raw, smooth[None], shape_variants), axis=0))
     if digest.hexdigest() != expected_digest:
         raise ValueError("Decoded frames differ from original analysis")
     return np.stack(values), [crop.cache_hits, smooth_crop.cache_hits], crop.resized_frames
