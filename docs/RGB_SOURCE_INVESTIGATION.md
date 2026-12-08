@@ -144,3 +144,34 @@ Reproduce with a fresh output filename:
   outputs/webcam-confirm-1 \
   --output outputs/browser-scan-comparison.json
 ```
+
+## Isolating the pixel sampler on saved video
+
+The follow-up decoded 5,563 frames across the three archived videos with the same Face Landmarker model. It checked the model hash, decoded frame hash, timestamps and original selected frame indices. Every regional variant used the same three parent polygons, original motion exclusions, original pose for motion regression and the same regional signal chain. The variants changed how pixels were selected. The production larger-face estimate is included as context. The original regional sampler is the direct control for the sampling changes.
+
+The crop variants use a tight rectangle around the three polygons, with a maximum edge of 192 pixels. The skin variants test the existing color screen, cached membership keyed to the rounded geometry, and an independently implemented speed-dependent smoother on the polygon coordinates. The face-region masks differ from Bodly's. [Bodly public widget](https://bodly.app/_next/static/chunks/4028-72ec145f3488da73.js)
+
+| Sampler | Manual 2 returned / scored | Manual mean absolute difference (BPM) | Public returned / scored | Public mean absolute difference (BPM) | Manual 1 returned |
+|---|---:|---:|---:|---:|---:|
+| Production larger-face context | 12 / 10 | 5.70 | 25 / 24 | 1.74 | 15 |
+| Original fractional regional sampler | 6 / 5 | 10.03 | 10 / 9 | 0.88 | 12 |
+| Integer mask with inset boundary | 10 / 8 | 5.71 | 11 / 10 | 1.39 | 12 |
+| Integer mask including boundary, native or 192-pixel cap | 6 / 4 | 2.80 | 12 / 10 | 1.45 | 13 |
+| Current-frame skin screen | 6 / 4 | 2.80 | 10 / 9 | 1.06 | 12 |
+| Cached skin screen | 6 / 4 | 2.95 | 10 / 9 | 1.06 | 12 |
+| Smoothed landmarks with cached skin screen | 2 / 0 | — | 10 / 9 | 0.92 | 13 |
+
+Every crop already fit the 192-pixel cap. Native and capped outputs were identical across the tested videos. All samplers extracted RGB for all three regions on every input frame. The returned counts reflect how often the resulting waveform met the same spectral cutoff on the original clean support. In the five scored manual windows shared with the original fractional sampler, the inset integer mask reduced mean difference from 10.03 to 4.38 BPM. On the nine shared public windows it increased the difference from 0.88 to 1.01 BPM. The full-boundary version improved two shared manual windows from 14.72 to 0.89 BPM, with two more scored estimates that the original regional sampler withheld.
+
+All four scored estimates from the full-boundary crop fell in windows the larger-face estimator withheld for weak spectral support. In a post-hoc fallback comparison, filling only those spectral gaps increased the scored manual readings from 10 to 14 and lowered mean absolute difference from 5.70 to 4.87 BPM. The public clip gained zero such readings. The first manual recording gained one reading and had zero usable timed references. The fallback is an offline lead for fresh recordings with synchronized references. This experiment provides no natural-video test of actual downsampling because every crop was small enough to use its original resolution.
+
+A separate synthetic check confirmed that the sampler preserves uniform RGB through resizing, rejects clipped pixels from screened means, caches membership on repeated geometry, and resets the smoother after a time gap.
+
+Reproduce using the original saved video, the matching archive and a fresh output filename:
+
+```sh
+.venv/bin/python scripts/probe_crop_sampling.py \
+  outputs/webcam-manual-validation-2-analysis \
+  outputs/webcam-manual-validation-2/vid.avi \
+  --output outputs/crop-sampling-comparison.json
+```

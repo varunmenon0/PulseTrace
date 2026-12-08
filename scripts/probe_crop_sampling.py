@@ -1,0 +1,166 @@
+"""Compare crop, skin membership and landmark smoothing on archived frames."""
+import argparse
+import hashlib
+import json
+from pathlib import Path
+
+import cv2
+import numpy as np
+
+from probe_browser_scan import QUALITY_MIN, estimate
+from probe_rgb_leads import read_rows, stats
+from pulsetrace.regions import REGIONS, extract_regions
+from pulsetrace.skin_screening import pixel_selection
+from pulsetrace.tracking import FaceTracker
+from pulsetrace.video import VideoReader
+from record_validation_session import ClockedVideo, load_session
+
+LANES = ("baseline", "original_regions", "inset_integer", "native_crop", "crop", "skin", "cached_skin", "smoothed_skin")
+
+
+class LandmarkSmoother:
+    def __init__(self):
+        self.time = self.points = None
+
+    def update(self, points, time):
+        if points is None or self.time is None or time-self.time > .25:
+            self.time, self.points = time, points
+            return points
+        if self.points is None:
+            self.time, self.points = time, points
+            return points
+        dt = time-self.time
+        speed = np.linalg.norm(points-self.points, axis=1)/dt
+        eye_span = max(np.linalg.norm(points[33]-points[263]), 1)
+        cutoff = 1 + 3*speed/eye_span
+        alpha = -np.expm1(-2*np.pi*cutoff*dt)
+        self.points = self.points + alpha[:, None]*(points-self.points)
+        self.time = time
+        return self.points
+
+
+class CropSampler:
+    def __init__(self, max_edge=192):
+        self.max_edge = max_edge
+        self.resized_frames = 0
+        self.key = self.membership = None
+        self.cache_hits = 0
+
+    def sample(self, frame, points):
+        empty = np.full((3, len(REGIONS), 3), np.nan)
+        if points is None:
+            self.key = self.membership = None
+            return empty
+        groups = [points[list(indices)] for indices in REGIONS.values()]
+        all_points = np.concatenate(groups)
+        lo = np.floor(all_points.min(axis=0)).astype(int)-2
+        hi = np.ceil(all_points.max(axis=0)).astype(int)+3
+        if (lo < 0).any() or (hi > frame.shape[:2][::-1]).any():
+            self.key = self.membership = None
+            return empty
+        extent = hi-lo
+        size = np.maximum(1, np.round(extent*min(1, self.max_edge/max(extent))).astype(int))
+        crop = frame[lo[1]:hi[1], lo[0]:hi[0]]
+        if np.any(size != extent):
+            self.resized_frames += 1
+            crop = cv2.resize(crop, tuple(size), interpolation=cv2.INTER_AREA)
+        rgb = crop.reshape(-1, 3)[:, ::-1]
+        keep = pixel_selection(rgb)[-1]
+        unclipped = rgb.max(axis=1) <= 250
+        key = (tuple(lo), tuple(hi), tuple(size), tuple(np.rint(all_points).astype(int).ravel()))
+        if key == self.key:
+            self.cache_hits += 1
+        else:
+            masks = []
+            for vertices in groups:
+                vertices = np.rint((vertices-lo)*size/extent).astype(np.int32)
+                mask = np.zeros(crop.shape[:2], np.uint8)
+                cv2.fillConvexPoly(mask, cv2.convexHull(vertices), 1)
+                masks.append(mask.ravel().astype(bool))
+            geometry = np.array(masks)
+            self.key, self.membership = key, (geometry, geometry & keep)
+        geometry, cached = self.membership
+        for i, masks in enumerate((geometry, geometry & keep, cached & unclipped)):
+            for j, mask in enumerate(masks):
+                if mask.sum() >= 6:
+                    empty[i, j] = rgb[mask].mean(axis=0)
+        return empty
+
+
+def sample_video(video, model, archive_samples, expected_digest):
+    reader = ClockedVideo(video, load_session(video.parent)[1]) if (video.parent/"frames.jsonl").exists() else VideoReader(video)
+    digest = hashlib.sha256()
+    smoother = LandmarkSmoother()
+    native_crop, crop, smooth_crop = CropSampler(max_edge=float("inf")), CropSampler(), CropSampler()
+    values = []
+    with reader, FaceTracker(model) as tracker:
+        for frame, archived in zip(reader, archive_samples, strict=True):
+            if abs(frame.time-archived["time_s"]) > 1e-6:
+                raise ValueError("Video and archive timestamps differ")
+            digest.update(frame.index.to_bytes(8, "little"))
+            digest.update(frame.bgr.tobytes())
+            points = tracker.detect(frame.bgr, frame.time)
+            if archived["reset_reason"]:
+                smoother = LandmarkSmoother()
+                native_crop.key = crop.key = smooth_crop.key = None
+            smoothed = smoother.update(points, frame.time)
+            raw = crop.sample(frame.bgr, points)
+            smooth = smooth_crop.sample(frame.bgr, smoothed)[2]
+            native = native_crop.sample(frame.bgr, points)[0]
+            inset = np.full_like(native, np.nan)
+            if points is not None:
+                colors, _, _ = extract_regions(frame.bgr, points)
+                inset = np.stack(list(colors.values()))
+            values.append(np.concatenate((inset[None], native[None], raw, smooth[None]), axis=0))
+    if digest.hexdigest() != expected_digest:
+        raise ValueError("Decoded frames differ from original analysis")
+    return np.stack(values), [crop.cache_hits, smooth_crop.cache_hits], crop.resized_frames
+
+
+def run(folder, video, model):
+    archive = folder/"capture"
+    report = json.loads((folder/"comparison.json").read_text())
+    expected_model = report.get("model_sha256") or report["identity"]["model_sha256"]
+    if hashlib.sha256(model.read_bytes()).hexdigest() != expected_model:
+        raise ValueError("Face tracking model differs from the original analysis")
+    events = read_rows(archive/"stream.jsonl", "window")
+    samples = read_rows(archive/"samples.jsonl", "sample")
+    times = np.array([s["time_s"] for s in samples])
+    original = np.array([[s["rgb"][name] for name in REGIONS] for s in samples], float)
+    geometry = np.array([s["geometry"]["forehead"] for s in samples], float)[:, [0, 1, 4]]
+    crops, hits, resized = sample_video(video, model, samples, report["capture"]["decoded_frames_sha256"])
+    values = np.concatenate((original[:, None], crops), axis=1)
+    rows = []
+    for event, ref in zip(events, report["windows"], strict=True):
+        assert (event["start_s"], event["end_s"]) == (ref["start_s"], ref["end_s"])
+        quality = event["quality"]
+        start, stop = quality["selected_support_start_s"], quality["selected_support_end_s"]
+        chosen = (times >= start) & (times <= stop) if start is not None else np.zeros(len(times), bool)
+        assert hashlib.sha256(np.flatnonzero(chosen).astype("<i8").tobytes()).hexdigest() == ref["selected_indices_sha256"]
+        estimates = dict.fromkeys(LANES)
+        estimates["baseline"] = event["bpm"]
+        if chosen.any() and all(quality["usable_regions_on_selected_support"].values()):
+            for i, name in enumerate(LANES[1:]):
+                rgb = values[chosen, i]
+                if np.isfinite(rgb).all() and (rgb > 0).all():
+                    result = estimate(times[chosen], rgb, geometry[chosen])
+                    if result is not None and result[1] >= QUALITY_MIN:
+                        estimates[name] = result[0]
+        rows.append(dict(end=event["end_s"], reference=ref["nominal_reference"]["bpm"], estimates=estimates))
+    return dict(rows=rows, scores={name: stats(rows, name) for name in LANES},
+                complete_frames=dict(zip(LANES[1:], np.isfinite(values).all(axis=(2, 3)).sum(axis=0).tolist())),
+                cache_hits=hits, resized_frames=resized, frames=len(samples))
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("analysis", type=Path)
+    parser.add_argument("video", type=Path)
+    parser.add_argument("--model", type=Path, default=Path("models/face_landmarker.task"))
+    parser.add_argument("--output", type=Path, required=True)
+    args = parser.parse_args()
+    if args.output.exists():
+        parser.error("Choose a new output file")
+    result = run(args.analysis, args.video, args.model)
+    with args.output.open("x") as stream:
+        json.dump(result, stream, indent=2, allow_nan=False)
