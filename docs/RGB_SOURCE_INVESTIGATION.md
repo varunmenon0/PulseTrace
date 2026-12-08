@@ -253,3 +253,21 @@ We repeated the 124-window replay and changed which fresh larger-face estimates 
 The 80.04 BPM reading itself had a peak fraction of about 0.70. The lower-quality 85.89 BPM reading had a fraction of about 0.46, and excluding it changed the median enough to recover 73.20 BPM. Green was unavailable for both estimates contributing to the strong-window median, so requiring positive green agreement withheld both candidates in Manual 2. The strong-window rule increased that session's scored readings from 10 to 11 and reduced the mean absolute difference from 5.70 to 5.31 BPM. In Manual 4 it preserved the original fallback recovery. Manual 1, Manual 3 and the public clip had no additional recoveries.
 
 A synthetic check verified that weaker readings cannot enter the strong history, that requiring green agreement can leave the history empty, and that a distant candidate is withheld. The cutoff was fixed for the replay. Both manual cases informed the idea, so its accuracy and availability on fresh recordings remain open. The same command now reports both quality policies with their reference medians and decisions.
+
+### Multi-landmark motion reference
+
+PulseTrace already runs the full MediaPipe face landmark model. This experiment changes which landmarks supply the motion trace for regional contour POS. It replaces the archived forehead centroid and eye span with the median midpoint and separation across six symmetric eye, nose and temple pairs. The same contour RGB, frame indices, motion exclusions, rolling confirmation, quality cutoff and output cadence enter both comparisons. The alternate pose affects the existing motion regression when the analysis support reaches 11.8 seconds. It also leaves the face loss and timestamp gap checks in place.
+
+| Recording | Rolling checks showing a reading, original → multi-landmark | Middle 80% of displayed BPM, width (BPM) | 90th-percentile adjacent change (BPM) |
+|---|---:|---:|---:|
+| Manual 1 | 86 → 89 of 112 | 8.40 → 8.40 | 0.60 → 0.60 |
+| Manual 2 | 69 → 75 of 114 | 24.84 → 24.00 | 1.20 → 0.60 |
+| Manual 3 | 94 → 94 of 114 | 3.42 → 3.84 | 0.60 → 0.60 |
+| Manual 4, side lighting | 96 → 96 of 114 | 12.60 → 12.30 | 1.02 → 0.60 |
+| Public contact reference | 122 → 122 of 131 | 18.00 → 18.00 | 1.20 → 1.20 |
+
+The counts include labeled retained values. Fixed-support comparison still recovered the same two contour gaps at 73.2 and 60.6 BPM under the quality-filtered history rule. At the original comparison endpoints, the rolling mean absolute difference on shared scored windows changed from 14.40 to 13.56 BPM in Manual 2, 1.10 to 1.25 in Manual 3, 3.46 to 3.28 in Manual 4, and 1.46 to 1.44 on the public clip. Broader tracking produced small presentation gains on some recordings, with mixed effects on reference agreement. The experiment remains offline.
+
+Separately, a display-only replay using the median of up to three fresh estimates from the previous six seconds retained all 22 fresh readings from the latest live contour session. The middle 80% of displayed values narrowed from 53.61–57.64 to 53.62–56.76 BPM. The 90th-percentile change between adjacent readings fell from 2.38 to 1.35 BPM. The same check reduced adjacent jumps in three other webcam logs, with mixed effects on whole-session range. A synthetic sustained step from 60 to 75 BPM reached 75 on the second new reading.
+
+The saved-video sampling command above now adds `multi_landmark_motion` to the fixed-support and rolling results. A synthetic pose check recovered a known translation and scale, tolerated an outlier in one pair's separation, and returned missing values when landmarks were unavailable.

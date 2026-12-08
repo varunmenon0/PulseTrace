@@ -10,11 +10,12 @@ from probe_rgb_leads import read_rows, stats
 from pulsetrace.contour_fallback import QUALITY_MIN, estimate
 from pulsetrace.regions import REGIONS
 
-def scan(samples, *, regional_rgb=None):
+def scan(samples, *, regional_rgb=None, motion_geometry=None):
     times = np.array([s["time_s"] for s in samples])
     rgb = (np.array([[s["rgb"][name] for name in REGIONS] for s in samples], float)
            if regional_rgb is None else regional_rgb)
-    geometry = np.array([s["geometry"]["forehead"] for s in samples], float)[:, [0, 1, 4]]
+    geometry = (np.array([s["geometry"]["forehead"] for s in samples], float)[:, [0, 1, 4]]
+                if motion_geometry is None else motion_geometry)
     valid = np.isfinite(rgb).all(axis=(1, 2)) & (rgb > 0).all(axis=(1, 2))
     previous_early = previous_regular = None
     updates = []

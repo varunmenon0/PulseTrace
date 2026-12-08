@@ -150,13 +150,28 @@ def geometry_variants(frame, points):
     return result
 
 
+# Symmetric eye, nose and temple anchors. Exclude jaw and lip motion.
+MOTION_PAIRS = ((33, 263), (133, 362), (127, 356), (234, 454), (98, 327), (129, 358))
+
+
+def multi_landmark_pose(points):
+    if points is None:
+        return np.full(3, np.nan)
+    anchors = points[np.asarray(MOTION_PAIRS)]
+    if not np.isfinite(anchors).all():
+        return np.full(3, np.nan)
+    center = np.median(anchors.mean(axis=1), axis=0)
+    span = np.median(np.linalg.norm(anchors[:, 0]-anchors[:, 1], axis=1))
+    return np.r_[center, span]
+
+
 def sample_video(video, model, archive_samples, expected_digest):
     reader = ClockedVideo(video, load_session(video.parent)[1]) if (video.parent/"frames.jsonl").exists() else VideoReader(video)
     digest = hashlib.sha256()
     smoother = LandmarkSmoother()
     native_crop, crop, smooth_crop = CropSampler(max_edge=float("inf")), CropSampler(), CropSampler()
     contour_crop, contour_smooth = CropSampler(contours=CONTOURS), CropSampler(contours=CONTOURS)
-    values = []
+    values, poses = [], []
     with reader, FaceTracker(model) as tracker:
         for frame, archived in zip(reader, archive_samples, strict=True):
             if abs(frame.time-archived["time_s"]) > 1e-6:
@@ -164,6 +179,7 @@ def sample_video(video, model, archive_samples, expected_digest):
             digest.update(frame.index.to_bytes(8, "little"))
             digest.update(frame.bgr.tobytes())
             points = tracker.detect(frame.bgr, frame.time)
+            poses.append(multi_landmark_pose(points))
             if archived["reset_reason"]:
                 smoother = LandmarkSmoother()
                 native_crop.key = crop.key = smooth_crop.key = None
@@ -185,7 +201,7 @@ def sample_video(video, model, archive_samples, expected_digest):
         raise ValueError("Decoded frames differ from original analysis")
     return (np.stack(values), [crop.cache_hits, smooth_crop.cache_hits], crop.resized_frames,
             dict(cached_hits=contour_crop.cache_hits, smoothed_hits=contour_smooth.cache_hits,
-                 resized=contour_crop.resized_frames, smoothed_resized=contour_smooth.resized_frames))
+                 resized=contour_crop.resized_frames, smoothed_resized=contour_smooth.resized_frames), np.stack(poses))
 
 
 def run(folder, video, model):
@@ -199,9 +215,11 @@ def run(folder, video, model):
     times = np.array([s["time_s"] for s in samples])
     original = np.array([[s["rgb"][name] for name in REGIONS] for s in samples], float)
     geometry = np.array([s["geometry"]["forehead"] for s in samples], float)[:, [0, 1, 4]]
-    crops, hits, resized, contour_stats = sample_video(video, model, samples, report["capture"]["decoded_frames_sha256"])
+    crops, hits, resized, contour_stats, poses = sample_video(video, model, samples, report["capture"]["decoded_frames_sha256"])
     values = np.concatenate((original[:, None], crops), axis=1)
     rolling = {name: scan(samples, regional_rgb=values[:, LANES.index(name)-1]) for name in ROLLING_LANES}
+    contour_rgb = values[:, LANES.index("contours")-1]
+    rolling["multi_landmark_motion"] = scan(samples, regional_rgb=contour_rgb, motion_geometry=poses)
     rows = []
     for event, ref in zip(events, report["windows"], strict=True):
         assert (event["start_s"], event["end_s"]) == (ref["start_s"], ref["end_s"])
@@ -218,6 +236,13 @@ def run(folder, video, model):
                     result = estimate(times[chosen], rgb, geometry[chosen])
                     if result is not None and result[1] >= QUALITY_MIN:
                         estimates[name] = result[0]
+        estimates["multi_landmark_motion"] = None
+        if chosen.any() and all(quality["usable_regions_on_selected_support"].values()):
+            rgb = contour_rgb[chosen]
+            if np.isfinite(rgb).all() and (rgb > 0).all():
+                result = estimate(times[chosen], rgb, poses[chosen])
+                if result is not None and result[1] >= QUALITY_MIN:
+                    estimates["multi_landmark_motion"] = result[0]
         end = event["end_s"]
         for name, updates in rolling.items():
             nearest = next((row for row in reversed(updates) if end-.51 < row["time_s"] <= end+1e-8), None)
