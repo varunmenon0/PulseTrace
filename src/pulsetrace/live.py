@@ -11,7 +11,7 @@ import numpy as np
 from .sampling import FrameSampler, samples_to_extraction
 from .streaming import PulseStream
 from .sample_archive import SampleWriter, SampleReader, provenance
-from .agreement import agreement_withheld_reason, METHOD_AGREEMENT_TOLERANCE_BPM
+from .agreement import ACTIVE_AGREEMENT_POLICIES, agreement_withheld_reason, METHOD_AGREEMENT_TOLERANCE_BPM
 
 
 @contextmanager
@@ -60,7 +60,8 @@ def verify_batch(groups, readings, engine):
         # Construct the requested schedule rather than assuming the legacy 6s stride.
         starts=np.arange(samples[0].time,samples[-1].time-12+float(np.median(np.diff(extraction.time)))*1.1+1e-9,engine.step_seconds)
         report = build_regional_comparison(extraction, consensus_policy=engine.consensus,window_starts=starts,
-                                          window_policy=engine.window_policy,min_peak_fraction=engine.min_peak_fraction)
+                                          window_policy=engine.window_policy,min_peak_fraction=engine.min_peak_fraction,
+                                          include_diagnostics=engine.agreement_policy == "regional-tiebreak")
         actual = [r for r in readings if r.session == session]
         eligible = [w for w in report['windows'] if w['end_s']+.5 <= samples[-1].time+1e-9]
         pending += len(report['windows'])-len(eligible)
@@ -73,11 +74,20 @@ def verify_batch(groups, readings, engine):
                 expected_skin=compare_window(samples,row,min_peak_fraction=engine.min_peak_fraction,window_policy=engine.window_policy)
                 if reading.to_dict()['quality'].get('face_skin_pos')!=expected_skin:
                     raise ValueError('Streaming/batch larger-face diagnostic differs')
-                if engine.primary_source=='face-skin' and engine.agreement_policy in ('flag','require'):
+                if engine.primary_source=='face-skin' and engine.agreement_policy in ACTIVE_AGREEMENT_POLICIES:
                     expected_green=compare_window(samples,row,method='green',min_peak_fraction=engine.min_peak_fraction,
                                                   window_policy=engine.window_policy)
                     if reading.to_dict()['quality'].get('face_skin_green')!=expected_green:
                         raise ValueError('Streaming/batch larger-face green comparison differs')
+                    if engine.agreement_policy == 'regional-tiebreak':
+                        from .face_skin import regional_tiebreak
+                        from .agreement import method_agreement
+                        check = method_agreement(expected_green['bpm'], expected_skin['bpm'])
+                        expected_support = None
+                        if check['status'] == 'method_disagreement':
+                            expected_support = regional_tiebreak(samples, row['quality'], expected_skin['bpm'])
+                        if reading.to_dict()['quality']['method_agreement'].get('regional_support') != expected_support:
+                            raise ValueError('Streaming/batch regional tiebreak differs')
             expected = row['methods'][engine.method]['twelve_patches']['regional_gate']
             bpm = expected['bpm_candidate']
             equal = (bpm is None and reading.bpm is None) or (bpm is not None and reading.bpm is not None
@@ -203,7 +213,7 @@ def replay_samples(source, output, *, method=None, consensus=None, window_policy
         if not isinstance(saved, dict) or any(saved.get(k) != expected for k,expected in (
                 ('window_seconds',12),('lookahead_seconds',.5),('max_gap_seconds',.25))) or saved.get('step_seconds') not in (2.,6.):
             raise ValueError('Archived timing configuration does not match this streaming engine')
-        if (agreement_policy is None and saved.get('agreement_policy') in ('flag','require')
+        if (agreement_policy is None and saved.get('agreement_policy') in ACTIVE_AGREEMENT_POLICIES
                 and saved.get('agreement_tolerance_bpm') != METHOD_AGREEMENT_TOLERANCE_BPM):
             raise ValueError('Archived disagreement tolerance does not match this presentation policy')
         if stability_policy is None and saved.get('stability_policy', 'off') != 'off':

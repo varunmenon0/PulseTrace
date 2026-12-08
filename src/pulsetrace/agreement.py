@@ -2,12 +2,15 @@
 import math
 
 METHOD_AGREEMENT_TOLERANCE_BPM = 5.
+ACTIVE_AGREEMENT_POLICIES = ('flag', 'require', 'regional-tiebreak')
 
 
 def agreement_withheld_reason(check):
     """Separate a missing corroborating estimate from a conflicting estimate."""
     if not check:return None
-    if check.get('status')=='method_disagreement':return 'method_disagreement'
+    if check.get('status') == 'method_disagreement':
+        if check.get('policy') != 'regional-tiebreak' or not check.get('regional_support'):
+            return 'method_disagreement'
     if check.get('policy')=='require' and check.get('status')=='insufficient_estimates':
         return 'insufficient_method_support'
     return None

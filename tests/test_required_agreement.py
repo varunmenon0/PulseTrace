@@ -118,3 +118,35 @@ def test_unsupported_source_fails_before_opening_tracker(command,monkeypatch):
     monkeypatch.setattr(pulsetrace.tracking,'FaceTracker',lambda *a:pytest.fail('No camera/model access'))
     with pytest.raises(SystemExit):main([*command,'--primary-source','patches','--agreement-policy','require'])
     with pytest.raises(ValueError,match='face-skin'):PulseStream(agreement_policy='require')
+
+
+@pytest.mark.parametrize("supports_pos", [False, True])
+def test_regional_tiebreak_can_release_only_the_larger_face_candidate(monkeypatch, supports_pos):
+    import pulsetrace.face_skin as skin
+
+    original = skin.compare_window
+    def disagree(*args, **kwargs):
+        result = original(*args, **kwargs)
+        if kwargs.get('method') == 'green':
+            result['bpm'] = 110.
+        return result
+    monkeypatch.setattr(skin, 'compare_window', disagree)
+    from dataclasses import replace
+    from pulsetrace.regions import REGIONS
+
+    data = [
+        replace(sample, rgb={name: alternate.face_skin['rgb'] for name in REGIONS})
+        for sample, alternate in zip(skin_samples(19),
+                                     skin_samples(19, bpm=84 if supports_pos else 110),
+                                     strict=True)
+    ]
+    engine = PulseStream(primary_source='face-skin', agreement_policy='regional-tiebreak')
+    readings = [r for s in data for r in engine.push(s)]
+    assert readings and verify_batch({0: data}, readings, engine)['passed']
+    for reading in readings:
+        row = reading.to_dict()
+        check = row['quality']['method_agreement']
+        assert check['status'] == 'method_disagreement'
+        assert check['regional_support'] is supports_pos
+        assert row['raw_bpm'] == pytest.approx(84, abs=1)
+        assert row['bpm'] == (row['raw_bpm'] if supports_pos else None)

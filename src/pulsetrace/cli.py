@@ -97,8 +97,8 @@ def main(argv=None):
         cmd.add_argument('--consensus', choices=['patch', 'zone'], default='patch')
         cmd.add_argument('--window-policy', choices=['full', 'continuous'], default='continuous')
         cmd.add_argument('--output', type=Path, default=Path('outputs')/folder)
-        cmd.add_argument('--agreement-policy', choices=['off','flag','require'], default='flag',
-                         help='flag withholds conflicting POS/green votes; require also withholds missing green support (face-skin only)')
+        cmd.add_argument('--agreement-policy', choices=['off','flag','require','regional-tiebreak'], default='flag',
+                         help='Policy for larger-face POS/green disagreement; regional-tiebreak checks the last four seconds of clean regional RGB')
         cmd.add_argument('--stability-policy', choices=['off','flag'], default='off',
                          help='Experimental raw-RGB and temporal flags; requires --primary-source face-skin')
     saved = sub.add_parser('replay-samples', help='Reprocess saved RGB/geometry samples without a camera')
@@ -115,7 +115,7 @@ def main(argv=None):
     saved.add_argument('--window-policy', choices=['full','continuous'], default=None)
     saved.add_argument('--verify-batch', action='store_true')
     saved.add_argument('--update-seconds',type=float,choices=[2.,6.],default=None,help='Override archived refresh interval')
-    saved.add_argument('--agreement-policy', choices=['off','flag','require'], default=None,
+    saved.add_argument('--agreement-policy', choices=['off','flag','require','regional-tiebreak'], default=None,
                        help='Default: restore archived policy; archives without a policy use off')
     saved.add_argument('--stability-policy', choices=['off','flag'], default=None,
                        help='Restore archived policy unless overridden; flag requires face-skin primary source')
@@ -126,6 +126,9 @@ def main(argv=None):
         parser.error('The stability policy requires --primary-source face-skin')
     if args.command in ('webcam','replay','replay-samples') and args.agreement_policy=='require' and args.primary_source=='patches':
         parser.error('Required agreement needs --primary-source face-skin')
+    if args.command in ('webcam', 'replay', 'replay-samples') and args.agreement_policy == 'regional-tiebreak':
+        if args.primary_source == 'patches' or args.window_policy == 'full':
+            parser.error('Regional tiebreak requires face-skin primary and continuous windows')
     if args.command=='webcam':
         if args.face_sampling_comparison and args.primary_source!='face-skin':
             parser.error('Face sampling comparison requires --primary-source face-skin')

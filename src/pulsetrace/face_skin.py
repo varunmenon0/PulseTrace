@@ -1,6 +1,8 @@
 """Same-frame larger-skin RGB and matched-window POS diagnostics; no images saved."""
 import numpy as np
+from scipy.signal import periodogram
 
+from .regions import REGIONS
 from .recovery import skin_mean
 from .signal import analyze
 
@@ -56,3 +58,46 @@ def compare_window(samples,row,*,min_peak_fraction=.35,window_policy='continuous
     return dict(result,status='candidate' if pulse.bpm is not None else 'unavailable',bpm=pulse.bpm,
         reason=None if pulse.bpm is not None else 'spectral_rejection',peak_fraction=pulse.peak_fraction,
         analysis_start_s=float(pulse.time[0]),analysis_end_s=float(pulse.time[-1]),warnings=pulse.warnings)
+
+
+def short_corroboration(time, regions, candidate):
+    # Same trailing support for all three regions, with no reference BPM.
+    if candidate is None or not np.isfinite(regions).all():
+        return False
+    tail = time >= time[-1] - 4
+    if time[tail][-1] - time[tail][0] < 3.85:
+        return False
+    # Use the full filtered tail for the short spectral check. The ordinary
+    # one-second edge trim on both ends would leave fewer than three beats.
+    votes = []
+    for region in regions:
+        try:
+            pulse = analyze(time[tail], region[tail], min_seconds=3.85)
+        except ValueError:
+            continue
+        if pulse.pulse.std() < 1e-7:
+            continue
+        freq, power = periodogram(pulse.pulse, fs=pulse.sample_rate, window="hann",
+                                 nfft=8*len(pulse.pulse))
+        band = (freq*60 >= 40) & (freq*60 <= 200)
+        grid, in_band = freq[band], power[band]
+        peak = in_band.argmax()
+        if 0 < peak < len(grid)-1:
+            votes.append(float(grid[peak]*60))
+    return sum(abs(v-candidate) <= 5 for v in votes) >= 2
+
+
+def regional_tiebreak(samples, quality, candidate):
+    """Check only the original clean support, using the three parent regions."""
+    if not all(quality['usable_regions_on_selected_support'][name] for name in REGIONS):
+        return False
+    start = quality['selected_support_start_s']
+    end = quality['selected_support_end_s']
+    if start is None or end is None:
+        return False
+    chosen = [sample for sample in samples if max(start, end-4) <= sample.time <= end]
+    if len(chosen) < 2:
+        return False
+    time = np.array([sample.time for sample in chosen])
+    regions = np.array([[sample.rgb[name] for sample in chosen] for name in REGIONS])
+    return short_corroboration(time, regions, candidate)

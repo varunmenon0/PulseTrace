@@ -13,7 +13,7 @@ import numpy as np
 from .regional_quality import build_regional_comparison
 from .regions import REGIONS
 from .sampling import samples_to_extraction
-from .agreement import agreement_withheld_reason, method_agreement, METHOD_AGREEMENT_TOLERANCE_BPM
+from .agreement import agreement_withheld_reason, method_agreement, METHOD_AGREEMENT_TOLERANCE_BPM, ACTIVE_AGREEMENT_POLICIES
 
 
 @dataclass(frozen=True)
@@ -71,7 +71,7 @@ class PulseStream:
             raise ValueError("Unknown stream configuration")
         if not isinstance(max_samples, int) or isinstance(max_samples, bool) or max_samples < 2:
             raise ValueError("max_samples must be an integer >=2")
-        if agreement_policy not in ('off','flag','require'):
+        if agreement_policy not in ('off', *ACTIVE_AGREEMENT_POLICIES):
             raise ValueError('Unknown agreement policy')
         if primary_source not in ('patches','face-skin'):
             raise ValueError('Unknown primary source')
@@ -79,6 +79,8 @@ class PulseStream:
             raise ValueError('The face-skin primary source requires --method pos')
         if agreement_policy=='require' and primary_source!='face-skin':
             raise ValueError('Required agreement needs --primary-source face-skin')
+        if agreement_policy == 'regional-tiebreak' and (primary_source != 'face-skin' or window_policy != 'continuous'):
+            raise ValueError('Regional tiebreak requires face-skin primary and continuous windows')
         if stability_policy not in ('off', 'flag'):
             raise ValueError('Unknown stability policy')
         if stability_policy == 'flag' and primary_source != 'face-skin':
@@ -184,10 +186,10 @@ class PulseStream:
                     min_peak_fraction=self.min_peak_fraction,window_policy=self.window_policy)
                 self.face_skin_windows+=1
                 self.face_skin_candidates+=row['quality']['face_skin_pos']['bpm'] is not None
-                if self.primary_source=='face-skin' and self.agreement_policy in ('flag','require'):
+                if self.primary_source=='face-skin' and self.agreement_policy in ACTIVE_AGREEMENT_POLICIES:
                     row['quality']['face_skin_green']=compare_window(self.samples,row,method='green',
                         min_peak_fraction=self.min_peak_fraction,window_policy=self.window_policy)
-            if self.agreement_policy in ('flag','require'):
+            if self.agreement_policy in ACTIVE_AGREEMENT_POLICIES:
                 if self.primary_source=='face-skin':
                     pos=row['quality']['face_skin_pos']['bpm']
                     green=row['quality']['face_skin_green']['bpm']
@@ -200,6 +202,10 @@ class PulseStream:
                     pos_bpm=pos, green_bpm=green, selected_method=self.method,
                     validation_status='Experimental presentation flag; agreement is not accuracy validation')
                 if self.primary_source=='face-skin':row['quality']['method_agreement']['source']='face-skin'
+                if self.agreement_policy == 'regional-tiebreak' and check['status'] == 'method_disagreement':
+                    from .face_skin import regional_tiebreak
+                    row['quality']['method_agreement']['regional_support'] = regional_tiebreak(
+                        self.samples, row['quality'], pos)
             decision = dict(support=[])
             bpm, reason = None, None
             if self.primary_source=='patches' or self.comparison_diagnostics:

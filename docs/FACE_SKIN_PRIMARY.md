@@ -223,3 +223,15 @@ current mask as the live source until a paired evaluation supports a change.
 ```
 
 Use a new output folder for each run. After preparation and the first complete window, the display waits for two consecutive estimates within 5 BPM. With the default update interval this adds at least two seconds. A brief gap or an unconfirmed change can show the last confirmed estimate with its age for less than six seconds. Use `--hold-seconds 0` for a blank display during these gaps. Face loss and capture stalls clear confirmation. The window log still contains the original measurement decisions. The state log records what the preview actually showed. [Same-recording comparison](RGB_SOURCE_INVESTIGATION.md#bodly-inspired-motion-sampling-and-display-replay)
+
+## Optional four-second regional tiebreak
+
+```sh
+.venv/bin/pulsetrace webcam --model models/face_landmarker.task --seconds 60 \
+  --agreement-policy regional-tiebreak --confirm-readings \
+  --output outputs/webcam-regional-tiebreak-1
+```
+
+When larger-face POS and green disagree, the tiebreak checks the last four seconds of the original clean window. If at least two of the forehead and cheek rates are within 5 BPM of the larger-face POS estimate, the policy accepts that original estimate. All three regions must have usable support in the original window. A conflicting estimate that fails the check remains uncertain. The command above also waits for two consecutive estimates within 5 BPM before displaying a fresh number.
+
+The window log retains both methods' original estimates and records the decision under `quality.method_agreement.regional_support` whenever the tiebreak runs. Sample replay restores the archived policy. To compare an older archive, run `replay-samples` with `--agreement-policy regional-tiebreak --verify-batch` and a new output directory. [Replay results and accuracy limitations](RGB_SOURCE_INVESTIGATION.md#harmonic-quality-and-four-second-regional-confirmation)

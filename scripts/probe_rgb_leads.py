@@ -5,9 +5,10 @@ import json
 from pathlib import Path
 
 import numpy as np
-from scipy.signal import find_peaks, periodogram
+from scipy.signal import find_peaks
 
 from pulsetrace.agreement import method_agreement
+from pulsetrace.face_skin import short_corroboration
 from pulsetrace.signal import analyze, pulse_source
 
 LEADS = ("baseline", "ASF", "CDF", "LGI", "OMIT", "regional_mean", "regional_weighted", "regional_spectrum", "prior_spectrum", "harmonic_quality", "harmonic_rank", "short_corroboration", "short_tiebreak")
@@ -44,7 +45,8 @@ def source(rgb, fs, method):
 def regional(time, regions, rgb):
     # Phase-preserving waveform fusion on identical grids. Use the original
     # channel comparison downstream. Flat regions contribute zero weight.
-    from pulsetrace.signal import prepare_series
+    from pulsetrace.face_skin import short_corroboration
+from pulsetrace.signal import prepare_series
     waves, weights = [], []
     for region in regions:
         _, values, fs, _, _ = prepare_series(time, region)
@@ -88,33 +90,6 @@ def harmonic_estimate(current, *, rank=False):
     curvature = left - 2*center + right
     offset = .5*(left-right)/curvature if curvature < -1e-12 else 0.
     return float(60*(freq[peak] + np.clip(offset, -.5, .5)*(freq[1]-freq[0])))
-
-
-def short_corroboration(time, regions, candidate):
-    # Same trailing support for all three regions, with no reference BPM.
-    if candidate is None or not np.isfinite(regions).all():
-        return False
-    tail = time >= time[-1] - 4
-    if time[tail][-1] - time[tail][0] < 3.85:
-        return False
-    # Use the full filtered tail for the short spectral check. The ordinary
-    # one-second edge trim on both ends would leave fewer than three beats.
-    votes = []
-    for region in regions:
-        try:
-            pulse = analyze(time[tail], region[tail], min_seconds=3.85)
-        except ValueError:
-            continue
-        if pulse.pulse.std() < 1e-7:
-            continue
-        freq, power = periodogram(pulse.pulse, fs=pulse.sample_rate, window="hann",
-                                 nfft=8*len(pulse.pulse))
-        band = (freq*60 >= 40) & (freq*60 <= 200)
-        grid, in_band = freq[band], power[band]
-        peak = in_band.argmax()
-        if 0 < peak < len(grid)-1:
-            votes.append(grid[peak]*60)
-    return sum(abs(v-candidate) <= 5 for v in votes) >= 2
 
 
 def predictions(time, rgb, regions, green, previous=None):
