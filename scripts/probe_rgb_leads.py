@@ -5,12 +5,12 @@ import json
 from pathlib import Path
 
 import numpy as np
-from scipy.signal import find_peaks
+from scipy.signal import find_peaks, periodogram
 
 from pulsetrace.agreement import method_agreement
 from pulsetrace.signal import analyze, pulse_source
 
-LEADS = ("baseline", "ASF", "CDF", "LGI", "OMIT", "regional_mean", "regional_weighted", "regional_spectrum", "prior_spectrum")
+LEADS = ("baseline", "ASF", "CDF", "LGI", "OMIT", "regional_mean", "regional_weighted", "regional_spectrum", "prior_spectrum", "harmonic_quality", "harmonic_rank", "short_corroboration", "short_tiebreak")
 
 
 def source(rgb, fs, method):
@@ -59,12 +59,80 @@ def regional(time, regions, rgb):
     return analyze(time, rgb, _source=lambda values, fs: combined).bpm
 
 
+def harmonic_estimate(current, *, rank=False):
+    """Score the fundamental and its second harmonic on the same filtered trace."""
+    band = (current.frequencies * 60 >= 40) & (current.frequencies * 60 <= 200)
+    freq, power = current.frequencies[band], current.power[band]
+    total = power.sum()
+    if total < 1e-16 or current.pulse.std() < 1e-7:
+        return None
+    peak = np.argmax(power)
+    if peak in (0, len(power)-1):
+        return None
+
+    def concentration(index):
+        near = (abs(freq-freq[index]) <= .12) | (abs(freq-2*freq[index]) <= .12)
+        return power[near].sum() / total
+
+    if rank:
+        # Evaluate only peaks with at least half the tallest peak's power.
+        # This limits selection of a weak subharmonic supported by a strong peak.
+        peaks = [i for i in find_peaks(power)[0] if power[i] >= .5*power[peak]]
+        peak = max(peaks, key=concentration)
+    if concentration(peak) < .55:
+        return None
+    bpm = current.bpm
+    if bpm is not None and peak == np.argmax(power):
+        return bpm
+    left, center, right = np.log(np.maximum(power[peak-1:peak+2], 1e-30))
+    curvature = left - 2*center + right
+    offset = .5*(left-right)/curvature if curvature < -1e-12 else 0.
+    return float(60*(freq[peak] + np.clip(offset, -.5, .5)*(freq[1]-freq[0])))
+
+
+def short_corroboration(time, regions, candidate):
+    # Same trailing support for all three regions, with no reference BPM.
+    if candidate is None or not np.isfinite(regions).all():
+        return False
+    tail = time >= time[-1] - 4
+    if time[tail][-1] - time[tail][0] < 3.85:
+        return False
+    # Use the full filtered tail for the short spectral check. The ordinary
+    # one-second edge trim on both ends would leave fewer than three beats.
+    votes = []
+    for region in regions:
+        try:
+            pulse = analyze(time[tail], region[tail], min_seconds=3.85)
+        except ValueError:
+            continue
+        if pulse.pulse.std() < 1e-7:
+            continue
+        freq, power = periodogram(pulse.pulse, fs=pulse.sample_rate, window="hann",
+                                 nfft=8*len(pulse.pulse))
+        band = (freq*60 >= 40) & (freq*60 <= 200)
+        grid, in_band = freq[band], power[band]
+        peak = in_band.argmax()
+        if 0 < peak < len(grid)-1:
+            votes.append(grid[peak]*60)
+    return sum(abs(v-candidate) <= 5 for v in votes) >= 2
+
+
 def predictions(time, rgb, regions, green, previous=None):
     current = analyze(time, rgb)
     estimates = {}
+    short_support = short_corroboration(time, regions, current.bpm)
+    baseline_agrees = method_agreement(green, current.bpm)["status"] != "method_disagreement"
     for lead in LEADS:
+        if lead == "short_corroboration":
+            estimates[lead] = current.bpm if baseline_agrees and short_support else None
+            continue
+        if lead == "short_tiebreak":
+            estimates[lead] = current.bpm if baseline_agrees or short_support else None
+            continue
         if lead == "baseline" or (lead == "prior_spectrum" and previous is None):
             candidate = current.bpm
+        elif lead.startswith("harmonic"):
+            candidate = harmonic_estimate(current, rank=lead == "harmonic_rank")
         elif lead == "prior_spectrum":
             prior = np.interp(current.frequencies, previous.frequencies, previous.power)
             persistent = np.sqrt(current.power * prior)
@@ -99,19 +167,22 @@ def read_rows(path, kind):
 
 
 def probe(folder):
-    archive = folder / "capture"
-    reference = json.loads((folder / "comparison.json").read_text())["windows"]
+    comparison = folder / "comparison.json"
+    archive = folder / "capture" if comparison.exists() else folder
+    reference = json.loads(comparison.read_text())["windows"] if comparison.exists() else None
     events = read_rows(archive / "stream.jsonl", "window")
     samples = read_rows(archive / "samples.jsonl", "sample")
     times = np.array([s["time_s"] for s in samples])
     rows = []
     history = []
-    for event, ref in zip(events, reference, strict=True):
+    for event, ref in zip(events, reference if reference is not None else [None]*len(events), strict=True):
         quality = event["quality"]
-        assert (event["start_s"], event["end_s"]) == (ref["start_s"], ref["end_s"])
+        if ref is not None:
+            assert (event["start_s"], event["end_s"]) == (ref["start_s"], ref["end_s"])
         lo, hi = quality["selected_support_start_s"], quality["selected_support_end_s"]
         indices = np.flatnonzero((times >= lo) & (times <= hi)) if lo is not None else np.array([], int)
-        assert hashlib.sha256(indices.astype("<i8").tobytes()).hexdigest() == ref["selected_indices_sha256"]
+        if ref is not None:
+            assert hashlib.sha256(indices.astype("<i8").tobytes()).hexdigest() == ref["selected_indices_sha256"]
         values = dict.fromkeys(LEADS)
         peaks = []
         if len(indices) and sum(quality["usable_regions_on_selected_support"].values()) >= 2:
@@ -130,10 +201,14 @@ def probe(folder):
                                       relative_power=power[index] / power.max()))
                 if not all(quality["usable_regions_on_selected_support"].values()):
                     for lead in LEADS:
-                        if lead.startswith("regional"):
-                            values[lead] = None
-        assert values["baseline"] == event["bpm"] == ref["outcomes"]["current_face_pos"]["bpm"]
-        reference_rate = (ref["actual_reference"] or {}).get("bpm") if ref["nominal_reference"]["bpm"] is not None else None
+                        if lead.startswith(("regional", "short")):
+                            values[lead] = event["bpm"] if lead == "short_tiebreak" else None
+        assert values["baseline"] == event["bpm"]
+        reference_rate = None
+        if ref is not None:
+            assert values["baseline"] == ref["outcomes"]["current_face_pos"]["bpm"]
+            if ref["nominal_reference"]["bpm"] is not None:
+                reference_rate = (ref["actual_reference"] or {}).get("bpm")
         rows.append(dict(end=event["end_s"], reference=reference_rate, estimates=values, face_pos_peaks=peaks))
     return rows
 

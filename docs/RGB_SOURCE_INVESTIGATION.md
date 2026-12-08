@@ -83,3 +83,34 @@ To reproduce one comparison from the repository root, choose a new output file:
 ```
 
 Use the corresponding manual-1 folders for the unscored recording. For the public comparison use `outputs/independent-baseline-validation-3` and `outputs/baseline-validation-data/subject20/vid.avi`. Frame hashes, window start/end times and selected support hashes must match the source report. The experiment produces separate held and fresh values for every window. These same-subject, overlapping development windows support an optional confirmation display; the regional and optical-flow methods remain offline.
+
+## Harmonic quality and four-second regional confirmation
+
+The harmonic probe measured the share of existing 40–200 BPM spectral power within ±0.12 Hz of a candidate and its second harmonic. One variant scored the strongest peak, as Bodly's browser code does. The other compared local peaks with at least half the maximum peak power. Both used the browser's 0.55 quality cutoff while preserving PulseTrace's larger-face signal and green comparison. Published harmonic SNR often centers its bands on a contact reference. Here we centered the bands on the camera candidate, and the score measures concentration. [Bodly public browser code](https://bodly.app/_next/static/chunks/4028-72ec145f3488da73.js) · [Published harmonic SNR definition](https://iopscience.iop.org/article/10.1088/0967-3334/35/9/1913/pdf#page=11)
+
+The second probe checked whether the trailing four seconds agreed with the regular 12-second larger-face candidate. It used the full filtered tail for a Hann periodogram and required at least two of the three usable regions to be within 5 BPM of that candidate. We tested regional agreement as both a required check and an alternate vote when green disagreed. This was a same-window replay of the idea behind Bodly's short scan, with PulseTrace's original update schedule and frame selection.
+
+| Method | Manual 2 returned / scored | Manual mean absolute difference (BPM) | Public returned / scored | Public mean absolute difference (BPM) | Manual 1 returned | New webcam run returned |
+|---|---:|---:|---:|---:|---:|---:|
+| Larger-face baseline | 12 / 10 | 5.70 | 25 / 24 | 1.74 | 15 | 7 |
+| Harmonic quality or harmonic ranking | 1 / 1 | 8.54 | 22 / 21 | 1.38 | 9 | 1 |
+| Required four-second regional agreement | 1 / 1 | 8.54 | 7 / 7 | 1.81 | 8 | 0 |
+| Four-second regional agreement as a tiebreak | 12 / 10 | 5.70 | 25 / 24 | 1.74 | 15 | 8 |
+
+All 98 archived baseline decisions and returned rates reproduced exactly. Both harmonic variants made identical decisions. They suppressed both marked outliers and also withheld nine of the original ten scorable manual readings. The regional tiebreak added one reading across the four recordings. In the latest unreferenced webcam run it would have enabled a confirmed readout near 77 BPM at roughly 31 seconds, about ten seconds before the first displayed reading. That earlier appearance has no accuracy label. The original run had eight method disagreements, seven low-quality windows and seven estimator readings, of which two were shown fresh. The live estimator and confirmation settings were kept as tested previously.
+
+The cleaner webcam-noise-check-1 recording independently reproduced 18 fresh estimates across 21 windows. Both harmonic variants returned eight. Requiring short regional agreement returned four. Using regional agreement only to break ties returned the same 18 BPM values in the same windows. This recording has no timed reference, so these counts measure availability. Including this check, the probes covered 119 windows.
+
+In separate synthetic controls, constant color failed both probes. A periodic global color change passed both, including when the stronger component sat at twice the underlying frequency. That case returned 168 BPM from a constructed 84/168 cycles-per-minute mixture.
+
+Reproduce from the repository root with a new output file:
+
+```sh
+.venv/bin/python scripts/probe_rgb_leads.py \
+  outputs/webcam-manual-validation-2-analysis \
+  outputs/independent-baseline-validation-3 \
+  outputs/webcam-manual-validation-1-analysis \
+  outputs/webcam-confirm-1 \
+  outputs/webcam-noise-check-1 \
+  --output outputs/bodly-harmonics-replay.json
+```
