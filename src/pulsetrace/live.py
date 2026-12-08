@@ -44,6 +44,9 @@ def configuration(engine):
         from .live_stability import configuration as stability_configuration
         result['stability_policy'] = engine.stability_policy
         result['stability_configuration'] = stability_configuration()
+    if engine.contour_fallback is not None:
+        from .contour_fallback import VERSION
+        result['contour_fallback'] = VERSION
     return result
 
 
@@ -180,7 +183,7 @@ def replay(video, tracker, output, *, sampling='fractional', method='pos', conse
         summary = dict(type='summary', mode='recorded_streaming_replay', synthetic=synthetic,
             frames=frames, timestamp_fallbacks=reader.timestamp_fallbacks, finalized_windows=engine.finalized_windows,
             saved_samples=archive.count, samples_file='samples.jsonl',
-            estimated_windows=engine.estimated_windows-engine.uncertain_windows,
+            estimated_windows=engine.estimated_windows-engine.uncertain_windows+engine.contour_recovered_windows,
             raw_estimated_windows=engine.estimated_windows, uncertain_windows=engine.uncertain_windows,
             resets=engine.resets, batch_parity=audit,
             final_state=engine.state(), processing_seconds=time.perf_counter()-started,
@@ -230,7 +233,12 @@ def replay_samples(source, output, *, method=None, consensus=None, window_policy
                              primary_source=saved.get('primary_source','patches') if primary_source is None else primary_source,
                              stability_policy=saved.get('stability_policy','off') if stability_policy is None else stability_policy,
                              comparison_diagnostics=saved.get('comparison_diagnostics',True) if comparison_diagnostics is None else comparison_diagnostics,
-                             step_seconds=saved.get('step_seconds',6.) if step_seconds is None else step_seconds)
+                             step_seconds=saved.get('step_seconds',6.) if step_seconds is None else step_seconds,
+                             contour_fallback=bool(saved.get('contour_fallback')))
+        if engine.contour_fallback is not None:
+            from .contour_fallback import VERSION
+            if saved.get('contour_fallback') != VERSION or metadata.get('contour_fallback') != VERSION:
+                raise ValueError('Archived contour fallback configuration does not match this version')
         if engine.primary_source=='face-skin' and not metadata.get('face_skin_diagnostic'):
             raise ValueError('Face-skin primary mode requires an archive recorded with larger-face samples')
         if metadata.get('patch_measurements') is False and (engine.primary_source=='patches' or engine.comparison_diagnostics):
@@ -260,10 +268,12 @@ def replay_samples(source, output, *, method=None, consensus=None, window_policy
             audit = verify_batch(groups, readings, engine) if verify else None
             summary = dict(type='summary', mode='sample_replay', samples=count,
                 source_sha256=digest.hexdigest(), finalized_windows=engine.finalized_windows,
-                estimated_windows=engine.estimated_windows-engine.uncertain_windows,
+                estimated_windows=engine.estimated_windows-engine.uncertain_windows+engine.contour_recovered_windows,
                 raw_estimated_windows=engine.estimated_windows, uncertain_windows=engine.uncertain_windows,
                 resets=engine.resets, batch_parity=audit,
                 final_state=engine.state(), frames_saved=False)
+            if engine.contour_fallback is not None:
+                summary['contour_recovered_windows'] = engine.contour_recovered_windows
             if metadata.get('face_skin_diagnostic'):
                 summary['face_skin_diagnostic']=dict(finalized_windows=engine.face_skin_windows,
                     candidate_windows=engine.face_skin_candidates,applied_to_primary=engine.primary_source=='face-skin')
@@ -327,6 +337,8 @@ def preview_frame(bgr, points, state, now, background=None):
         if state['status'] in ('preparing','measuring'):
             labels[state['status']]=scan['message'] or 'Hold still · collecting signal'
     row = state['latest_window']
+    if row is not None and row.get('measurement_source') == 'contour_fallback':
+        labels['estimate'] = 'Regional fallback estimate'
     unavailable_detail=None
     if state['status']=='uncertain' and row is not None:
         labels['uncertain'] = dict(image_unstable='Light changed during this window',
@@ -393,7 +405,8 @@ def webcam(tracker, output, *, device=0, sampling='fractional', method='pos', co
            window_policy='continuous', seconds=None, preview=True, agreement_policy='flag', background_roi=None,
            tracking_diagnostics=False,min_peak_fraction=.35,face_skin_diagnostic=False,capture_size=(640,480),primary_source='face-skin',
            stability_policy='off', comparison_diagnostics=None, step_seconds=6.,
-           prepare_seconds=0., camera_controls='off', hold_seconds=0., face_sampling_comparison=False, confirm_readings=False):
+           prepare_seconds=0., camera_controls='off', hold_seconds=0., face_sampling_comparison=False, confirm_readings=False,
+           contour_fallback=False):
     from .capture import CameraSession
     from .capture import validate_capture_size
     capture_size=validate_capture_size(capture_size)
@@ -406,6 +419,8 @@ def webcam(tracker, output, *, device=0, sampling='fractional', method='pos', co
         raise ValueError('Unknown camera controls policy')
     if camera_controls=='auto-lock' and prepare_seconds==0:
         raise ValueError('Camera locking requires preparation; use --camera-controls off to skip it')
+    if face_sampling_comparison and contour_fallback:
+        raise ValueError('Contour fallback cannot be combined with a face sampling comparison')
     if face_sampling_comparison and primary_source!='face-skin':
         raise ValueError('Face sampling comparison requires the larger-face primary source')
     if face_sampling_comparison and (method!='pos' or agreement_policy!='flag' or stability_policy!='off'):
@@ -419,13 +434,14 @@ def webcam(tracker, output, *, device=0, sampling='fractional', method='pos', co
     engine = PulseStream(method=method, consensus=consensus, window_policy=window_policy,
                          agreement_policy=agreement_policy,min_peak_fraction=min_peak_fraction,primary_source=primary_source,
                          stability_policy=stability_policy, comparison_diagnostics=comparison_diagnostics,
-                         step_seconds=step_seconds)
+                         step_seconds=step_seconds, contour_fallback=contour_fallback)
     from .scan_preparation import ScanPreparation
     preparation=ScanPreparation(prepare_seconds)
     face_skin_diagnostic=face_skin_diagnostic or primary_source=='face-skin'
     sampler = FrameSampler(sampling=sampling,background_roi=background_roi,tracking_diagnostics=tracking_diagnostics,
                            face_skin_diagnostic=face_skin_diagnostic,
                            face_sampling_comparison=face_sampling_comparison,
+                           contour_fallback=contour_fallback,
                            patches=primary_source=='patches' or engine.comparison_diagnostics)
     last_state = None
     processing = 0.
@@ -439,6 +455,8 @@ def webcam(tracker, output, *, device=0, sampling='fractional', method='pos', co
     metadata['capture_guidance']=GUIDANCE_CONFIG
     if confirm_readings:
         metadata['display_confirmation'] = dict(consecutive_windows=2, tolerance_bpm=5, step_seconds=step_seconds)
+    if contour_fallback:
+        metadata['contour_fallback'] = metadata['configuration']['contour_fallback']
     if hold_seconds:metadata['display_hold']=display.configuration()
     metadata['scan_preparation']=dict(minimum_face_seconds=prepare_seconds,camera_controls=camera_controls,
         discarded_before_measurement=True,progress='Preparation and first-window collection, not confidence')
@@ -573,13 +591,15 @@ def webcam(tracker, output, *, device=0, sampling='fractional', method='pos', co
         now=time.monotonic()-camera.started
         summary = dict(type='summary', mode='webcam', sampled_frames=camera.frames,
             dropped_samples=camera.dropped_samples, finalized_windows=engine.finalized_windows,
-            estimated_windows=engine.estimated_windows-engine.uncertain_windows,
+            estimated_windows=engine.estimated_windows-engine.uncertain_windows+engine.contour_recovered_windows,
             raw_estimated_windows=engine.estimated_windows, uncertain_windows=engine.uncertain_windows,
             resets=engine.resets, interrupted=interrupted,
             final_state=display.update(engine.state(now),now), analysis_seconds=processing,
             saved_samples=archive.count, samples_file='samples.jsonl',
             capture_timing=camera.statistics(),
             frames_saved=False)
+        if contour_fallback:
+            summary['contour_recovered_windows'] = engine.contour_recovered_windows
         summary['preparation_samples']=preparation_samples
         summary['scan_preparation']=metadata['scan_preparation']
         summary['preparation_outcome']=preparation.phase

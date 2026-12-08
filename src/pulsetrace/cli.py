@@ -73,6 +73,8 @@ def main(argv=None):
                       help='After preparation, lock and verify supported native camera modes (default: auto-lock)')
     live.add_argument('--prepare-seconds',type=float,default=3.,help='Initial face-in-view settling time (default: 3 seconds)')
     live.add_argument('--update-seconds',type=float,choices=[2.,6.],default=2.,help='Rolling result refresh interval; each window remains 12 seconds')
+    live.add_argument('--contour-fallback', action='store_true',
+                      help='Try contour sampling when larger-face signal is weak and recent strong readings agree')
     live.add_argument('--confirm-readings', action='store_true',
                       help='Show a fresh BPM after two consecutive window estimates agree within 5 BPM')
     live.add_argument('--hold-seconds',type=float,default=6.,
@@ -130,6 +132,9 @@ def main(argv=None):
         if args.primary_source == 'patches' or args.window_policy == 'full':
             parser.error('Regional tiebreak requires face-skin primary and continuous windows')
     if args.command=='webcam':
+        if args.contour_fallback and (args.primary_source != 'face-skin' or args.window_policy != 'continuous'
+                                      or args.stability_policy != 'off' or args.face_sampling_comparison):
+            parser.error('Contour fallback requires face-skin, continuous windows, stability off and no face sampling comparison')
         if args.face_sampling_comparison and args.primary_source!='face-skin':
             parser.error('Face sampling comparison requires --primary-source face-skin')
         if args.face_sampling_comparison and (args.method!='pos' or args.agreement_policy!='flag' or args.stability_policy!='off'):
@@ -193,7 +198,9 @@ def main(argv=None):
                                          tracking_diagnostics=args.tracking_diagnostics,capture_size=args.capture_size,
                                          prepare_seconds=args.prepare_seconds,camera_controls=args.camera_controls,
                                          step_seconds=args.update_seconds,hold_seconds=args.hold_seconds,
-                                         face_sampling_comparison=args.face_sampling_comparison, confirm_readings=args.confirm_readings, **options)
+                                         face_sampling_comparison=args.face_sampling_comparison,
+                                         confirm_readings=args.confirm_readings, contour_fallback=args.contour_fallback,
+                                         **options)
             print(json.dumps(summary, indent=2))
             return 0 if summary['estimated_windows'] else 2
         if args.command == "segments":

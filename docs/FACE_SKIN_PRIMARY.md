@@ -235,3 +235,15 @@ Use a new output folder for each run. After preparation and the first complete w
 When larger-face POS and green disagree, the tiebreak checks the last four seconds of the original clean window. If at least two of the forehead and cheek rates are within 5 BPM of the larger-face POS estimate, the policy accepts that original estimate. All three regions must have usable support in the original window. A conflicting estimate that fails the check remains uncertain. The command above also waits for two consecutive estimates within 5 BPM before displaying a fresh number.
 
 The window log retains both methods' original estimates and records the decision under `quality.method_agreement.regional_support` whenever the tiebreak runs. Sample replay restores the archived policy. To compare an older archive, run `replay-samples` with `--agreement-policy regional-tiebreak --verify-batch` and a new output directory. [Replay results and accuracy limitations](RGB_SOURCE_INVESTIGATION.md#harmonic-quality-and-four-second-regional-confirmation)
+
+## Optional contour fallback for weak signal
+
+```sh
+.venv/bin/pulsetrace webcam --model models/face_landmarker.task --seconds 60 \
+  --agreement-policy regional-tiebreak --contour-fallback \
+  --output outputs/webcam-contour-1
+```
+
+Use a new output folder. This mode measures the forehead and cheek contours on each frame and considers a contour BPM only when larger-face POS fails the spectral quality check. A fallback needs a strong contour signal and must be within 5 BPM of the median of two or three recent larger-face estimates with at least 55% spectral concentration. Older readings expire after 12 seconds. The fallback's own readings never become reference points.
+
+The preview labels accepted fallback readings. The summary reports `contour_recovered_windows`. Sample replay restores the policy using archived RGB means. The raw larger-face result remains available in the window log. [Offline comparison](RGB_SOURCE_INVESTIGATION.md#quality-filtered-reference-windows)

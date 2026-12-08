@@ -55,6 +55,12 @@ class Reading:
                 result['unavailable_reason'] = reasons[0]
             if stability is not None:
                 result['withheld_reasons'] = reasons if withheld else []
+        fallback = result['quality'].get('contour_fallback')
+        if fallback is not None and fallback['status'] == 'accepted':
+            result.update(raw_bpm=self.bpm, raw_status=self.status, raw_unavailable_reason=self.unavailable_reason,
+                          status='estimate', bpm=fallback['bpm'], unavailable_reason=None,
+                          display_status='estimate', display_bpm=fallback['bpm'],
+                          measurement_source='contour_fallback')
         return {"type": "window", **result}
 
 
@@ -66,7 +72,7 @@ class PulseStream:
 
     def __init__(self, *, method="pos", consensus="patch", window_policy="continuous", max_samples=10000,
                  agreement_policy='off', min_peak_fraction=.35,primary_source='patches', stability_policy='off',
-                 comparison_diagnostics=None, step_seconds=6.):
+                 comparison_diagnostics=None, step_seconds=6., contour_fallback=False):
         if method not in ('pos', 'green') or consensus not in ('patch', 'zone') or window_policy not in ('full', 'continuous'):
             raise ValueError("Unknown stream configuration")
         if not isinstance(max_samples, int) or isinstance(max_samples, bool) or max_samples < 2:
@@ -87,6 +93,12 @@ class PulseStream:
             raise ValueError('The stability policy requires --primary-source face-skin')
         if isinstance(step_seconds,bool) or step_seconds not in (2.,6.):
             raise ValueError('Stream update interval must be 2 or 6 seconds')
+        if contour_fallback and (primary_source != 'face-skin' or window_policy != 'continuous'
+                                 or stability_policy != 'off'):
+            raise ValueError('Contour fallback requires face-skin primary, continuous windows and stability off')
+        from .contour_fallback import ContourFallback
+        self.contour_fallback = ContourFallback() if contour_fallback else None
+        self.contour_recovered_windows = 0
         self.step_seconds=float(step_seconds)
         self.stability_policy = stability_policy
         from .live_stability import StabilityGuard
@@ -117,6 +129,8 @@ class PulseStream:
 
     def reset(self, reason="session_reset"):
         self.samples.clear()
+        if self.contour_fallback is not None:
+            self.contour_fallback.history.clear()
         self.latest, self.origin = None, None
         self.window_index = 0
         self.session += 1
@@ -133,6 +147,8 @@ class PulseStream:
 
     def push(self, sample):
         t = sample.time
+        if self.contour_fallback is not None and np.shape(sample.contour_rgb) != (len(REGIONS), 3):
+            raise ValueError('Contour fallback requires archived contour RGB for every sample')
         if not np.isfinite(t) or (self.last_time is not None and t <= self.last_time):
             raise ValueError("Stream timestamps must be finite and strictly increasing")
         # Validate the schema before changing state; missing samples use NaNs/zero counts.
@@ -168,6 +184,8 @@ class PulseStream:
                 self.latest = None
         if not self.face_available:
             self.latest = None
+            if self.contour_fallback is not None:
+                self.contour_fallback.history.clear()
         readings = []
         while t+1e-9 >= self.next_start+self.window_seconds+self.lookahead_seconds:
             start = self.next_start
@@ -235,6 +253,15 @@ class PulseStream:
                     a, b = (chosen[0], chosen[-1]) if chosen else (None, None)
                 row['quality']['live_stability'] = self.stability.evaluate(
                     bpm, start, start+self.window_seconds, a, b, eligible=eligible)
+            if self.contour_fallback is not None and self.face_available:
+                check = row['quality'].get('method_agreement')
+                fallback = self.contour_fallback.evaluate(
+                    start+self.window_seconds, self.samples, row['quality'], bpm, reason,
+                    bpm is not None and agreement_withheld_reason(check) is None)
+                if fallback is not None:
+                    row['quality']['contour_fallback'] = fallback
+                    if fallback['status'] == 'accepted':
+                        self.contour_recovered_windows += 1
             reading = Reading(self.session, start, start+self.window_seconds,
                 start+self.window_seconds+self.lookahead_seconds, t, analysis_start, analysis_end,
                 bpm, 'estimate' if bpm is not None else 'unavailable', reason, tuple(decision['support']),
@@ -268,7 +295,7 @@ class PulseStream:
             status = 'measuring'
         else:
             status = row.get('display_status', self.latest.status)
-        result=dict(status=status, bpm=self.latest.bpm if status == 'estimate' else None,
+        result=dict(status=status, bpm=row['bpm'] if status == 'estimate' else None,
                     session=self.session, buffered_samples=len(self.samples), resets=self.resets,
                     reset_reason=self.last_reset_reason,
                     next_available_at_s=None if self.next_start is None else self.next_start+12.5,

@@ -9,6 +9,7 @@ import numpy as np
 
 from probe_browser_scan import QUALITY_MIN, estimate, scan
 from probe_rgb_leads import read_rows, stats
+from pulsetrace.contour_fallback import CONTOURS, contour_crop, contour_masks
 from pulsetrace.regions import REGIONS, extract_regions
 from pulsetrace.skin_screening import original_mask, pixel_selection
 from pulsetrace.tracking import FaceTracker
@@ -19,12 +20,6 @@ LANES = ("baseline", "original_regions", "inset_integer", "native_crop", "crop",
          "edge_taper", "broad_regions", "broad_edge_taper", "broad_skin",
          "contours", "contours_screened", "contours_cached", "contours_smoothed")
 
-# MediaPipe mesh indices identify the anatomical contours in the public widget.
-CONTOURS = (
-    (69, 108, 151, 337, 299, 296, 336, 9, 107, 66),
-    (116, 117, 118, 101, 36, 203, 206, 216, 192, 213, 147, 123),
-    (345, 346, 347, 330, 266, 423, 426, 436, 416, 433, 376, 352),
-)
 ROLLING_LANES = ("original_regions", "edge_taper", "contours", "contours_cached", "contours_smoothed")
 
 
@@ -63,7 +58,27 @@ class CropSampler:
         if points is None:
             self.key = self.membership = None
             return empty
-        groups = [points[list(indices)] for indices in (self.contours or REGIONS.values())]
+        if self.contours is not None:
+            data = contour_crop(frame, points)
+            if data is None:
+                self.key = self.membership = None
+                return empty
+            crop, vertices, key, resized = data
+            self.resized_frames += resized
+            rgb = crop.reshape(-1, 3)[:, ::-1]
+            keep = pixel_selection(rgb)[-1]
+            if key == self.key:
+                self.cache_hits += 1
+            else:
+                masks = contour_masks(crop.shape[:2], vertices)
+                self.key, self.membership = key, (masks, masks & keep)
+            masks, cached = self.membership
+            for i, selected in enumerate((masks, masks & keep, cached & (rgb.max(axis=1) <= 250))):
+                for j, mask in enumerate(selected):
+                    if mask.sum() >= 6:
+                        empty[i, j] = rgb[mask].mean(axis=0)
+            return empty
+        groups = [points[list(indices)] for indices in REGIONS.values()]
         all_points = np.concatenate(groups)
         lo = np.floor(all_points.min(axis=0)).astype(int)-2
         hi = np.ceil(all_points.max(axis=0)).astype(int)+3
@@ -87,10 +102,7 @@ class CropSampler:
             for vertices in groups:
                 vertices = np.rint((vertices-lo)*size/extent).astype(np.int32)
                 mask = np.zeros(crop.shape[:2], np.uint8)
-                if self.contours is None:
-                    cv2.fillConvexPoly(mask, cv2.convexHull(vertices), 1)
-                else:
-                    cv2.fillPoly(mask, [vertices], 1)
+                cv2.fillConvexPoly(mask, cv2.convexHull(vertices), 1)
                 masks.append(mask.ravel().astype(bool))
             geometry = np.array(masks)
             self.key, self.membership = key, (geometry, geometry & keep)

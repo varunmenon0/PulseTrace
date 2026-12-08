@@ -21,10 +21,11 @@ class Sample:
     tracking_observation: dict | None = None  # Exported separately; not part of the RGB archive schema.
     face_skin: dict | None = None
     face_sampling_comparison: dict | None = None  # Separate optional numeric sidecar.
+    contour_rgb: np.ndarray | None = None
 
 
 class FrameSampler:
-    def __init__(self, *, sampling="fractional", min_pixels=30, patches=True, background_roi=None,tracking_diagnostics=False,face_skin_diagnostic=False,face_sampling_comparison=False):
+    def __init__(self, *, sampling="fractional", min_pixels=30, patches=True, background_roi=None,tracking_diagnostics=False,face_skin_diagnostic=False,face_sampling_comparison=False, contour_fallback=False):
         if sampling not in ("landmarks", "template", "fractional"):
             raise ValueError("Unknown sampling mode")
         if min_pixels < 1:
@@ -37,6 +38,8 @@ class FrameSampler:
         self.background_roi=None if background_roi is None else validate_roi(background_roi)
         from .tracking_observer import TrackingObserver
         self.tracking_observer=TrackingObserver() if tracking_diagnostics else None
+        from .contour_fallback import ContourSampler
+        self.contour_sampler = ContourSampler() if contour_fallback else None
         self.stabilizer = TemplateStabilizer()
         self.previous = {name: None for name in REGIONS}
         self.previous_time = None
@@ -101,8 +104,13 @@ class FrameSampler:
                 geometry[name] = np.full(5, np.nan)
                 self.previous[name] = None
         self.previous_time, self.masks, self.landmarks = time, masks, landmarks
+        contour_rgb = None
+        if self.contour_sampler is not None:
+            if changed:
+                self.contour_sampler.key = None
+            contour_rgb = self.contour_sampler.sample(bgr, landmarks)
         return Sample(float(time), values, counts, geometry, patch_rgb, patch_pixels,
-                      'camera_format_change' if changed else None,background,observation,face_skin,comparison)
+                      'camera_format_change' if changed else None,background,observation,face_skin,comparison,contour_rgb)
 
 
 def samples_to_extraction(samples, metadata=None, *, include_patches=True):

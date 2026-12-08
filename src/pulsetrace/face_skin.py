@@ -17,6 +17,9 @@ def signal_quality(reading, status):
     if reading is None or status not in ('estimate', 'unavailable'):
         return result
     skin = reading.get('quality', {}).get('face_skin_pos', {})
+    if status == 'estimate' and reading.get('measurement_source') == 'contour_fallback':
+        result['metric'] = 'contour_harmonic_power_fraction'
+        skin = reading['quality']['contour_fallback']
     fraction = skin.get('peak_fraction')
     if status=='unavailable' and skin.get('reason')!='spectral_rejection':
         return result

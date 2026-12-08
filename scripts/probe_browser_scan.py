@@ -5,72 +5,10 @@ import json
 from pathlib import Path
 
 import numpy as np
-from scipy import signal
 
 from probe_rgb_leads import read_rows, stats
-from pulsetrace.reference_sources import pos_sum_control
+from pulsetrace.contour_fallback import QUALITY_MIN, estimate
 from pulsetrace.regions import REGIONS
-
-FS = 30
-QUALITY_MIN = .55
-
-
-def spectral_peak(wave):
-    if np.std(wave) < 1e-7:
-        return None, 0.
-    freq, power = signal.periodogram(wave, FS, window="hann", nfft=3000)
-    band = (freq >= .7) & (freq <= 3.5)
-    freq, power = freq[band], power[band]
-    peak = power.argmax()
-    near = (abs(freq-freq[peak]) <= .12) | (abs(freq-2*freq[peak]) <= .12)
-    return float(60*freq[peak]), float(power[near].sum()/power.sum())
-
-
-def filtered(values):
-    sos = np.vstack((signal.butter(2, .7, 'highpass', fs=FS, output='sos'),
-                     signal.butter(2, 3.5, 'lowpass', fs=FS, output='sos')))
-    return signal.sosfiltfilt(sos, values, axis=0)
-
-
-def combine(waves):
-    normalized = waves / np.maximum(waves.std(axis=0), 1e-12)
-    quality = np.array([spectral_peak(w)[1] for w in normalized.T])
-    weights = (quality / np.maximum(1-quality, .05))**2
-    return normalized @ (weights / weights.sum()) if weights.any() else np.zeros(len(waves))
-
-
-def estimate(time, rgb, geometry, *, early=False):
-    duration = time[-1] - time[0]
-    if duration < (2.45 if early else 4.9) or np.max(np.diff(time)) > .25:
-        return None
-    grid = np.arange(time[0], time[-1] + 1e-9, 1/FS)
-    traces = np.stack([np.stack([np.interp(grid, time, channel) for channel in region.T], axis=1)
-                       for region in rgb.transpose(1, 0, 2)])
-    waves = filtered(np.column_stack([pos_sum_control(region, FS) for region in traces]))
-    scale = 3*1.4826*np.median(abs(waves), axis=0)
-    waves = np.clip(waves, -scale, scale)
-    bpm, quality = spectral_peak(combine(waves))
-    if early:
-        votes = [spectral_peak(wave)[0] for wave in waves.T]
-        if bpm is None or any(vote is None for vote in votes) or np.ptp([*votes, bpm]) > 6:
-            return None
-        return bpm, quality
-    if bpm is None:
-        return None
-    if duration >= 11.8 and np.isfinite(geometry).all() and (geometry[:, 2] > 0).all():
-        trajectory = np.column_stack((geometry[:, :2] / np.median(geometry[:, 2]),
-                                      np.log(geometry[:, 2])))
-        motion = filtered(np.column_stack([np.interp(grid, time, channel) for channel in trajectory.T]))
-        if np.max(np.sqrt(np.mean(motion**2, axis=0))) >= .002:
-            design = np.column_stack((motion, np.gradient(motion[:, :2], axis=0)*FS/(2*np.pi*1.5)))
-            gram = design.T @ design
-            penalty = np.eye(5) * (.001*np.trace(gram)/5 + 1e-12)
-            corrected = waves - design @ np.linalg.solve(gram+penalty, design.T @ waves)
-            alternate, reliability = spectral_peak(combine(corrected))
-            if alternate is not None and reliability >= QUALITY_MIN and (reliability >= quality or abs(alternate-bpm) <= 3):
-                return alternate, reliability
-    return bpm, quality
-
 
 def scan(samples, *, regional_rgb=None):
     times = np.array([s["time_s"] for s in samples])
