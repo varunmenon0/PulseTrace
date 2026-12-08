@@ -383,7 +383,7 @@ def webcam(tracker, output, *, device=0, sampling='fractional', method='pos', co
            window_policy='continuous', seconds=None, preview=True, agreement_policy='flag', background_roi=None,
            tracking_diagnostics=False,min_peak_fraction=.35,face_skin_diagnostic=False,capture_size=(640,480),primary_source='face-skin',
            stability_policy='off', comparison_diagnostics=None, step_seconds=6.,
-           prepare_seconds=0., camera_controls='off', hold_seconds=0., face_sampling_comparison=False):
+           prepare_seconds=0., camera_controls='off', hold_seconds=0., face_sampling_comparison=False, confirm_readings=False):
     from .capture import CameraSession
     from .capture import validate_capture_size
     capture_size=validate_capture_size(capture_size)
@@ -403,7 +403,7 @@ def webcam(tracker, output, *, device=0, sampling='fractional', method='pos', co
     if face_sampling_comparison and Path(output).exists():
         raise ValueError('Choose a new output folder for the paired face sampling capture')
     from .display_hold import HoldLastEstimate
-    display=HoldLastEstimate(hold_seconds)
+    display=HoldLastEstimate(hold_seconds, confirmation_step=step_seconds if confirm_readings else None)
     from .capture_guidance import CaptureGuidance,CONFIG as GUIDANCE_CONFIG
     guidance=CaptureGuidance();latest_guidance=None
     engine = PulseStream(method=method, consensus=consensus, window_policy=window_policy,
@@ -427,6 +427,8 @@ def webcam(tracker, output, *, device=0, sampling='fractional', method='pos', co
             timing='Independent acquisition; monotonic frame-read completion times, not camera exposure timestamps')
     metadata['patch_measurements'] = bool(sampler.patches)
     metadata['capture_guidance']=GUIDANCE_CONFIG
+    if confirm_readings:
+        metadata['display_confirmation'] = dict(consecutive_windows=2, tolerance_bpm=5, step_seconds=step_seconds)
     if hold_seconds:metadata['display_hold']=display.configuration()
     metadata['scan_preparation']=dict(minimum_face_seconds=prepare_seconds,camera_controls=camera_controls,
         discarded_before_measurement=True,progress='Preparation and first-window collection, not confidence')

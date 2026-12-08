@@ -214,3 +214,12 @@ collects those observations without adding a live veto or another estimator.
 The optional [paired mask experiment](FACE_SAMPLING_COMPARISON.md) now records
 fractional and stabilized larger-face sampling on the same frames. It keeps the
 current mask as the live source until a paired evaluation supports a change.
+
+## Optional two-window confirmation
+
+```sh
+.venv/bin/pulsetrace webcam --model models/face_landmarker.task --seconds 60 \
+  --confirm-readings --output outputs/webcam-confirm-1
+```
+
+Use a new output folder for each run. After preparation and the first complete window, the display waits for two consecutive estimates within 5 BPM. With the default update interval this adds at least two seconds. A brief gap or an unconfirmed change can show the last confirmed estimate with its age for less than six seconds. Use `--hold-seconds 0` for a blank display during these gaps. Face loss and capture stalls clear confirmation. The window log still contains the original measurement decisions. The state log records what the preview actually showed. [Same-recording comparison](RGB_SOURCE_INVESTIGATION.md#bodly-inspired-motion-sampling-and-display-replay)

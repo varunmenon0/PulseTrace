@@ -73,6 +73,8 @@ def main(argv=None):
                       help='After preparation, lock and verify supported native camera modes (default: auto-lock)')
     live.add_argument('--prepare-seconds',type=float,default=3.,help='Initial face-in-view settling time (default: 3 seconds)')
     live.add_argument('--update-seconds',type=float,choices=[2.,6.],default=2.,help='Rolling result refresh interval; each window remains 12 seconds')
+    live.add_argument('--confirm-readings', action='store_true',
+                      help='Show a fresh BPM after two consecutive window estimates agree within 5 BPM')
     live.add_argument('--hold-seconds',type=float,default=6.,
                       help='Maximum age of a retained accepted estimate during brief signal gaps; 0 disables (default: 6 seconds)')
     live.add_argument('--face-sampling-comparison',nargs='?',choices=['geometry','skin-glare'],const='geometry',default=False,
@@ -188,7 +190,7 @@ def main(argv=None):
                                          tracking_diagnostics=args.tracking_diagnostics,capture_size=args.capture_size,
                                          prepare_seconds=args.prepare_seconds,camera_controls=args.camera_controls,
                                          step_seconds=args.update_seconds,hold_seconds=args.hold_seconds,
-                                         face_sampling_comparison=args.face_sampling_comparison, **options)
+                                         face_sampling_comparison=args.face_sampling_comparison, confirm_readings=args.confirm_readings, **options)
             print(json.dumps(summary, indent=2))
             return 0 if summary['estimated_windows'] else 2
         if args.command == "segments":

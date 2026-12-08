@@ -114,7 +114,8 @@ def test_cli_validates_hold_before_loading_the_tracker(value,monkeypatch):
     with pytest.raises(SystemExit):main(['webcam','--model','missing.task','--hold-seconds',value])
 
 
-def test_webcam_holds_only_state_events_and_preserves_rejected_window_logs(tmp_path,monkeypatch,capsys):
+@pytest.mark.parametrize("confirm", [False, True])
+def test_webcam_holds_only_state_events_and_preserves_rejected_window_logs(tmp_path,monkeypatch,capsys,confirm):
     import json
     import queue
     import threading
@@ -152,17 +153,24 @@ def test_webcam_holds_only_state_events_and_preserves_rejected_window_logs(tmp_p
     monkeypatch.setattr(capture,'CameraSession',Camera)
     monkeypatch.setattr(tracking,'FaceTracker',Tracker)
     monkeypatch.setattr(skin,'compare_window',missing)
-    assert main(['webcam','--model','fixture.task','--no-preview','--output',str(tmp_path)])==0
+    flags = ['--confirm-readings'] if confirm else []
+    assert main(['webcam','--model','fixture.task','--no-preview','--output',str(tmp_path),*flags])==0
     events=[json.loads(line) for line in (tmp_path/'stream.jsonl').read_text().splitlines()]
     windows=[r for r in events if r['type']=='window']
     assert [r['status'] for r in windows]==['estimate','unavailable','unavailable']
     assert all(r['bpm'] is None for r in windows[1:])
     held=[r for r in events if r['type']=='state' and r['status']=='retained']
-    assert held and all(r['bpm']==windows[0]['bpm'] for r in held)
+    if confirm:
+        assert not held
+        assert events[0]['display_confirmation']['consecutive_windows'] == 2
+        assert any(r.get('awaiting_confirmation') for r in events if r['type'] == 'state')
+    else:
+        assert held and all(r['bpm']==windows[0]['bpm'] for r in held)
     assert all(r['measurement_bpm'] is None and r['signal_quality']['percent']==25 for r in held)
     summary=json.loads((tmp_path/'stream-summary.json').read_text())
     assert summary['estimated_windows']==summary['raw_estimated_windows']==1
-    assert summary['finalized_windows']==3 and summary['final_state']['status']=='retained'
+    assert summary['finalized_windows']==3
+    assert summary['final_state']['status'] == ('unavailable' if confirm else 'retained')
     assert events[0]['display_hold']['max_age_seconds']==6
     # Replay still emits the exact same gaps as the camera measurement log.
     live.replay_samples(tmp_path/'samples.jsonl',tmp_path/'replay')
@@ -170,3 +178,31 @@ def test_webcam_holds_only_state_events_and_preserves_rejected_window_logs(tmp_p
     ignore={'emitted_at_s','computation_seconds','capture_timing'}
     assert [{k:v for k,v in r.items() if k not in ignore} for r in windows]==replay
     capsys.readouterr()
+
+
+def test_confirmation_counts_distinct_adjacent_windows_and_labels_retention():
+    display = HoldLastEstimate(6, confirmation_step=2)
+    first = state(bpm=75)
+    for now in (12.5, 12.9):
+        pending = display.update(first, now)
+        assert pending['bpm'] is None and pending['signal_quality']['percent'] is None
+    assert first['bpm'] == 75
+    assert display.update(state(2, bpm=78), 14.5)['bpm'] == 78
+    held = display.update(state(4, bpm=94), 16.5)
+    assert held['status'] == 'retained' and held['bpm'] == 78
+    assert held['latest_window']['bpm'] == 94
+    assert display.update(state(6, bpm=96), 18.5)['bpm'] == 96
+    assert display.update(state(12, bpm=96), 24.5)['bpm'] is None
+
+
+def test_confirmation_clears_on_stall_rejection_and_new_session_without_hold():
+    display = HoldLastEstimate(0, confirmation_step=2)
+    display.update(state(), 12.5)
+    second = state(2)
+    assert display.update(second, 14.5)['status'] == 'estimate'
+    display.update(dict(second, status='capture_stalled', bpm=None), 15.5)
+    assert display.update(second, 15.6)['bpm'] is None
+    assert display.update(state(4), 16.5)['bpm'] is None
+    display.update(state(6, reason='spectral_rejection'), 18.5)
+    assert display.update(state(8), 20.5)['bpm'] is None
+    assert display.update(state(10, session=1), 22.5)['bpm'] is None

@@ -6,11 +6,14 @@ import math
 class HoldLastEstimate:
     allowed_reasons = ('spectral_rejection', 'method_disagreement')
 
-    def __init__(self, max_age_seconds=6.):
+    def __init__(self, max_age_seconds=6., *, confirmation_step=None):
         if (isinstance(max_age_seconds,bool) or not math.isfinite(max_age_seconds)
                 or not 0<=max_age_seconds<=12):
             raise ValueError('Hold time must be between 0 and 12 seconds')
         self.max_age_seconds=float(max_age_seconds)
+        self.confirmation_step = confirmation_step
+        self.previous_candidate = None
+        self.confirmed = False
         self.session=None
         self.seen_start=None
         self.accepted=None
@@ -23,18 +26,38 @@ class HoldLastEstimate:
 
     def update(self, state, now):
         if not math.isfinite(now):raise ValueError('Display time must be finite')
-        if not self.max_age_seconds:return state
+        if not self.max_age_seconds and self.confirmation_step is None:return state
         if state['session']!=self.session:
             self.session=state['session']
             self.accepted=None
             self.seen_start=None
+            self.previous_candidate = None
+            self.confirmed = False
         row=state.get('latest_window')
+        prior_start = self.seen_start
         fresh=False
         if row is not None and row['session']==self.session:
             fresh=self.seen_start is None or row['start_s']>self.seen_start
             if fresh:self.seen_start=row['start_s']
 
         status=state['status']
+        pending = False
+        if self.confirmation_step is not None:
+            if status != 'estimate':
+                self.previous_candidate = None
+                self.confirmed = False
+            elif fresh:
+                adjacent = prior_start is not None and math.isclose(
+                    row['start_s'] - prior_start, self.confirmation_step, abs_tol=1e-6)
+                self.confirmed = (adjacent and self.previous_candidate is not None
+                                  and abs(state['bpm'] - self.previous_candidate) <= 5)
+                self.previous_candidate = state['bpm']
+            if status == 'estimate' and not self.confirmed:
+                pending = True
+                status = 'uncertain'
+                state = dict(state, status=status, bpm=None, awaiting_confirmation=True)
+                if 'signal_quality' in state:
+                    state['signal_quality'] = dict(state['signal_quality'], percent=None)
         if status not in ('estimate','unavailable','uncertain'):
             # Face loss, capture stalls, resets and preparation invalidate the
             # cache. A repeat of an old window cannot revive it.
@@ -46,7 +69,7 @@ class HoldLastEstimate:
                     ('session','start_s','end_s','observed_at_s','analysis_start_s','analysis_end_s')}
                 self.accepted['bpm']=state['bpm']
             return state
-        if row is None or row.get('unavailable_reason') not in self.allowed_reasons:
+        if row is None or (not pending and row.get('unavailable_reason') not in self.allowed_reasons):
             self.accepted=None
             return state
         if self.accepted is None:return state

@@ -51,3 +51,35 @@ Use a new output filename. The report contains per-window candidates, the two st
   outputs/webcam-manual-validation-1-analysis \
   --output outputs/rgb-probe-replay.json
 ```
+
+## Bodly-inspired motion, sampling and display replay
+
+The offline follow-up decoded the same three videos and verified each sequence against its archived frame hash. All 76 baseline decisions and frame selections reproduced. The regional pipeline combined forehead and cheek POS waveforms using the fraction of power around the strongest frequency and its second harmonic (±0.12 Hz), then squared quality-odds weights. It compared the original mixture with a mixture after removing motion correlated with face position, size and velocity by ridge regression. The choice used spectral quality and agreement with motion. A second pair sampled the same three 7×5 skin grids either at landmark coordinates or using forward/backward-checked optical flow. Points returned to their landmark grid after flow failure or excessive drift. These experiments used PulseTrace's existing 12-second windows, filters, green comparison and capture cadence. The optical-flow experiment is an independent sampling idea. Bodly's public code shows landmark-based region sampling. [Public client](https://bodly.app/_next/static/chunks/4028-72ec145f3488da73.js) · [Pixel tracking study](https://pure.tue.nl/ws/files/4010459/711744906924041.pdf)
+
+| Method | Manual 2 returned / scored | Manual mean absolute difference (BPM) | Public returned / scored | Public mean absolute difference (BPM) | Manual 1 returned |
+|---|---:|---:|---:|---:|---:|
+| Larger-face baseline | 12 / 10 | 5.70 | 25 / 24 | 1.74 | 15 |
+| Baseline with two-window confirmation | 6 / 5 | 2.85 | 22 / 22 | 1.47 | 14 |
+| Three regional signals with harmonic weights | 10 / 10 | 12.86 | 12 / 11 | 1.75 | 17 |
+| Regional signals with motion correction and harmonic weights | 10 / 10 | 12.80 | 12 / 11 | 1.68 | 15 |
+| Landmark-positioned skin grids | 12 / 11 | 12.77 | 11 / 10 | 1.81 | 16 |
+| Optical-flow skin grids | 9 / 9 | 16.69 | 10 / 9 | 1.44 | 15 |
+| Optical-flow grids with motion correction | 9 / 9 | 16.36 | 10 / 9 | 1.36 | 15 |
+| Optical-flow grids with motion correction and two-window confirmation | 4 / 4 | 18.88 | 8 / 8 | 1.19 | 13 |
+
+On manual 2 the maximum difference among fresh larger-face readings fell from 17.18 to 4.11 BPM with confirmation. Every surviving estimate is numerically identical to baseline. At five additional updates its display retained an older confirmed reading. The public clip had four such updates. Held values are excluded from the accuracy columns. As a separate check on the number a person would actually see, scoring fresh and held displays together gave a mean difference of 3.17 BPM on ten marked manual windows, and 1.75 BPM on 25 public windows. The worst visible public discrepancy grew to 8.31 BPM with retention, compared with 5.54 among fresh confirmed readings. In both previously identified manual outliers, a fixed upper-left corner produced no accepted POS estimate, so this background comparison could not attribute either peak to global lighting. Following a point smoothly also cannot establish that it carries a usable pulse.
+
+A window-level replay of four earlier two-second webcam logs checked presentation availability separately. On webcam-noise-check-1 (the 18/21 run), 15 windows still displayed a fresh confirmed estimate and two displayed a held estimate. On webcam-controls-1 there were 10 fresh and seven held across 21 windows. On webcam-face-paired-1 and webcam-skin-glare-1 there were respectively seven and four fresh across 37 windows each. These logs provide no per-window reference here. They show how much confirmation can thin out the display in difficult sessions.
+
+**Synthetic controls.** With constant color, both regional variants abstained even with oscillating face coordinates. With periodic color at 84 cycles/minute, both returned approximately 84 with stationary coordinates, motion at 108 cycles/minute, and motion at 84 cycles/minute. A steady colored light can therefore pass the same confirmation rule as a steady pulse.
+
+To reproduce one comparison from the repository root, choose a new output file:
+
+```sh
+.venv/bin/python scripts/probe_motion_fusion.py \
+  outputs/webcam-manual-validation-2-analysis \
+  outputs/webcam-manual-validation-2/vid.avi \
+  --output outputs/motion-confirmation-replay.json
+```
+
+Use the corresponding manual-1 folders for the unscored recording. For the public comparison use `outputs/independent-baseline-validation-3` and `outputs/baseline-validation-data/subject20/vid.avi`. Frame hashes, window start/end times and selected support hashes must match the source report. The experiment produces separate held and fresh values for every window. These same-subject, overlapping development windows support an optional confirmation display; the regional and optical-flow methods remain offline.
