@@ -239,3 +239,17 @@ Run against an archived window log and its matching output from the sampling pro
          outputs/webcam-manual-validation-4-sampling.json \
   --output outputs/contour-history-comparison.json
 ```
+
+### Quality-filtered reference windows
+
+We repeated the 124-window replay and changed which fresh larger-face estimates could enter the history. The first variant requires a POS peak-power fraction of at least 0.55. The second also requires positive agreement with the green estimate. Both use the last three eligible readings, require at least two in the previous 12 seconds of the same session, and retain the 5 BPM tolerance. When that history is absent the fallback abstains. The fraction describes the concentration of spectral power and is uncalibrated for accuracy.
+
+| Case | Contour BPM | Tap reference BPM | All fresh median | Strong-window median | Strong + green median | Result with strong-window history |
+|---|---:|---:|---:|---:|---:|---|
+| Manual 2, first candidate | 73.20 | 71.84 | 80.04 | 77.79 | — | Accepted |
+| Manual 2, second candidate | 51.00 | 71.49 | 80.04 | 77.79 | — | Withheld |
+| Manual 4, side lighting | 60.60 | 60.45 | 62.26 | 63.02 | 63.73 | Accepted |
+
+The 80.04 BPM reading itself had a peak fraction of about 0.70. The lower-quality 85.89 BPM reading had a fraction of about 0.46, and excluding it changed the median enough to recover 73.20 BPM. Green was unavailable for both estimates contributing to the strong-window median, so requiring positive green agreement withheld both candidates in Manual 2. The strong-window rule increased that session's scored readings from 10 to 11 and reduced the mean absolute difference from 5.70 to 5.31 BPM. In Manual 4 it preserved the original fallback recovery. Manual 1, Manual 3 and the public clip had no additional recoveries.
+
+A synthetic check verified that weaker readings cannot enter the strong history, that requiring green agreement can leave the history empty, and that a distant candidate is withheld. The cutoff was fixed for the replay. Both manual cases informed the idea, so its accuracy and availability on fresh recordings remain open. The same command now reports both quality policies with their reference medians and decisions.

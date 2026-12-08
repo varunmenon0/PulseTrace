@@ -7,13 +7,15 @@ from statistics import median
 
 from probe_rgb_leads import read_rows, stats
 
-LANES = ("baseline", "contour_without_history", "contour_with_history")
+HISTORY_LANES = ("contour_with_history", "contour_with_strong_history", "contour_with_agreeing_history")
+LANES = ("baseline", "contour_without_history", *HISTORY_LANES)
 HISTORY_SECONDS = 12
 MAX_DEVIATION_BPM = 5
+MIN_PEAK_FRACTION = .55
 
 
 def replay(windows, sampling_rows):
-    history = deque(maxlen=3)
+    history = {lane: deque(maxlen=3) for lane in HISTORY_LANES}
     session = None
     rows = []
     for window, sampled in zip(windows, sampling_rows, strict=True):
@@ -22,27 +24,41 @@ def replay(windows, sampling_rows):
             raise ValueError("Sampling report and baseline window differ")
         if window["session"] != session:
             session = window["session"]
-            history.clear()
-        while history and end-history[0][0] > HISTORY_SECONDS:
-            history.popleft()
+            for recent in history.values():
+                recent.clear()
+        for recent in history.values():
+            while recent and end-recent[0][0] > HISTORY_SECONDS:
+                recent.popleft()
         baseline = window["bpm"]
         weak = window["unavailable_reason"] == "spectral_rejection"
         candidate = sampled["estimates"]["contours"] if weak else None
-        center = median(bpm for _, bpm in history) if len(history) >= 2 else None
-        accept = candidate is not None and center is not None and abs(candidate-center) <= MAX_DEVIATION_BPM
-        values = {
-            "baseline": baseline,
-            "contour_without_history": candidate if weak else baseline,
-            "contour_with_history": candidate if accept else baseline,
+        centers = {
+            lane: median(bpm for _, bpm in recent) if len(recent) >= 2 else None
+            for lane, recent in history.items()
         }
+        values = {"baseline": baseline, "contour_without_history": candidate if weak else baseline}
+        accepted = {}
+        for lane, center in centers.items():
+            accepted[lane] = (
+                candidate is not None and center is not None and abs(candidate-center) <= MAX_DEVIATION_BPM
+            )
+            values[lane] = candidate if accepted[lane] else baseline
         rows.append(dict(end=end, reference=sampled["reference"], estimates=values,
-                         contour_candidate=candidate, recent_median=center, accepted=accept))
+                         contour_candidate=candidate, recent_median=centers["contour_with_history"],
+                         accepted=accepted["contour_with_history"], medians=centers, accepted_by_lane=accepted))
         if baseline is not None:
-            history.append((end, baseline))
+            quality = window["quality"]
+            fraction = quality["face_skin_pos"].get("peak_fraction")
+            history["contour_with_history"].append((end, baseline))
+            if fraction is not None and fraction >= MIN_PEAK_FRACTION:
+                history["contour_with_strong_history"].append((end, baseline))
+                if quality["method_agreement"]["status"] == "agreement":
+                    history["contour_with_agreeing_history"].append((end, baseline))
         elif window["unavailable_reason"] in (
             "missing_face_skin_samples", "original_quality_exclusions", "no_selected_support"
         ):
-            history.clear()
+            for recent in history.values():
+                recent.clear()
     return dict(rows=rows, scores={lane: stats(rows, lane) for lane in LANES})
 
 
