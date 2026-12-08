@@ -13,7 +13,7 @@ import numpy as np
 from .regional_quality import build_regional_comparison
 from .regions import REGIONS
 from .sampling import samples_to_extraction
-from .agreement import method_agreement, METHOD_AGREEMENT_TOLERANCE_BPM
+from .agreement import agreement_withheld_reason, method_agreement, METHOD_AGREEMENT_TOLERANCE_BPM
 
 
 @dataclass(frozen=True)
@@ -40,8 +40,9 @@ class Reading:
             reasons = []
             if stability is not None and stability['withheld']:
                 reasons.append(stability['reason'])
-            if check is not None and check['status'] == 'method_disagreement':
-                reasons.append('method_disagreement')
+            agreement_reason = agreement_withheld_reason(check)
+            if agreement_reason is not None:
+                reasons.append(agreement_reason)
             withheld = self.status == 'estimate' and bool(reasons)
             result['raw_bpm'] = self.bpm
             result['raw_status'] = self.status
@@ -70,12 +71,14 @@ class PulseStream:
             raise ValueError("Unknown stream configuration")
         if not isinstance(max_samples, int) or isinstance(max_samples, bool) or max_samples < 2:
             raise ValueError("max_samples must be an integer >=2")
-        if agreement_policy not in ('off','flag'):
+        if agreement_policy not in ('off','flag','require'):
             raise ValueError('Unknown agreement policy')
         if primary_source not in ('patches','face-skin'):
             raise ValueError('Unknown primary source')
         if primary_source=='face-skin' and method!='pos':
             raise ValueError('The face-skin primary source requires --method pos')
+        if agreement_policy=='require' and primary_source!='face-skin':
+            raise ValueError('Required agreement needs --primary-source face-skin')
         if stability_policy not in ('off', 'flag'):
             raise ValueError('Unknown stability policy')
         if stability_policy == 'flag' and primary_source != 'face-skin':
@@ -181,10 +184,10 @@ class PulseStream:
                     min_peak_fraction=self.min_peak_fraction,window_policy=self.window_policy)
                 self.face_skin_windows+=1
                 self.face_skin_candidates+=row['quality']['face_skin_pos']['bpm'] is not None
-                if self.primary_source=='face-skin' and self.agreement_policy=='flag':
+                if self.primary_source=='face-skin' and self.agreement_policy in ('flag','require'):
                     row['quality']['face_skin_green']=compare_window(self.samples,row,method='green',
                         min_peak_fraction=self.min_peak_fraction,window_policy=self.window_policy)
-            if self.agreement_policy == 'flag':
+            if self.agreement_policy in ('flag','require'):
                 if self.primary_source=='face-skin':
                     pos=row['quality']['face_skin_pos']['bpm']
                     green=row['quality']['face_skin_green']['bpm']
@@ -193,7 +196,7 @@ class PulseStream:
                     green = row['methods']['green']['twelve_patches']['regional_gate']['bpm_candidate']
                 check = method_agreement(green,pos)
                 row['quality']['method_agreement'] = dict(status=check['status'], difference_bpm=check['difference_bpm'],
-                    policy='flag', tolerance_bpm=METHOD_AGREEMENT_TOLERANCE_BPM,
+                    policy=self.agreement_policy, tolerance_bpm=METHOD_AGREEMENT_TOLERANCE_BPM,
                     pos_bpm=pos, green_bpm=green, selected_method=self.method,
                     validation_status='Experimental presentation flag; agreement is not accuracy validation')
                 if self.primary_source=='face-skin':row['quality']['method_agreement']['source']='face-skin'
@@ -218,7 +221,7 @@ class PulseStream:
                 analysis_end=skin.get('analysis_end_s',analysis_end)
             if self.stability is not None:
                 check = row['quality'].get('method_agreement', {})
-                eligible = bpm is not None and check.get('status') != 'method_disagreement'
+                eligible = bpm is not None and agreement_withheld_reason(check) is None
                 if self.window_policy == 'continuous':
                     a = row['quality'].get('selected_support_start_s')
                     b = row['quality'].get('selected_support_end_s')

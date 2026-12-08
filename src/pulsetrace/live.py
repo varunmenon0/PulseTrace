@@ -11,7 +11,7 @@ import numpy as np
 from .sampling import FrameSampler, samples_to_extraction
 from .streaming import PulseStream
 from .sample_archive import SampleWriter, SampleReader, provenance
-from .agreement import METHOD_AGREEMENT_TOLERANCE_BPM
+from .agreement import agreement_withheld_reason, METHOD_AGREEMENT_TOLERANCE_BPM
 
 
 @contextmanager
@@ -73,7 +73,7 @@ def verify_batch(groups, readings, engine):
                 expected_skin=compare_window(samples,row,min_peak_fraction=engine.min_peak_fraction,window_policy=engine.window_policy)
                 if reading.to_dict()['quality'].get('face_skin_pos')!=expected_skin:
                     raise ValueError('Streaming/batch larger-face diagnostic differs')
-                if engine.primary_source=='face-skin' and engine.agreement_policy=='flag':
+                if engine.primary_source=='face-skin' and engine.agreement_policy in ('flag','require'):
                     expected_green=compare_window(samples,row,method='green',min_peak_fraction=engine.min_peak_fraction,
                                                   window_policy=engine.window_policy)
                     if reading.to_dict()['quality'].get('face_skin_green')!=expected_green:
@@ -116,7 +116,7 @@ def verify_batch(groups, readings, engine):
                         chosen = [s.time for s in samples if reading.start_s <= s.time < reading.end_s]
                         a, b = (chosen[0], chosen[-1]) if chosen else (None, None)
                     expected = guard.evaluate(reading.bpm, reading.start_s, reading.end_s, a, b,
-                        eligible=reading.bpm is not None and q.get('method_agreement', {}).get('status') != 'method_disagreement')
+                        eligible=reading.bpm is not None and agreement_withheld_reason(q.get('method_agreement')) is None)
                     if expected != q['live_stability']:
                         raise ValueError('Causal replay of stability flags differs')
                     reading = next(actual, None)
@@ -203,7 +203,7 @@ def replay_samples(source, output, *, method=None, consensus=None, window_policy
         if not isinstance(saved, dict) or any(saved.get(k) != expected for k,expected in (
                 ('window_seconds',12),('lookahead_seconds',.5),('max_gap_seconds',.25))) or saved.get('step_seconds') not in (2.,6.):
             raise ValueError('Archived timing configuration does not match this streaming engine')
-        if (agreement_policy is None and saved.get('agreement_policy') == 'flag'
+        if (agreement_policy is None and saved.get('agreement_policy') in ('flag','require')
                 and saved.get('agreement_tolerance_bpm') != METHOD_AGREEMENT_TOLERANCE_BPM):
             raise ValueError('Archived disagreement tolerance does not match this presentation policy')
         if stability_policy is None and saved.get('stability_policy', 'off') != 'off':
@@ -320,6 +320,7 @@ def preview_frame(bgr, points, state, now, background=None):
     unavailable_detail=None
     if state['status']=='uncertain' and row is not None:
         labels['uncertain'] = dict(image_unstable='Light changed during this window',
+            insufficient_method_support='Signal needs confirmation',
             stability_initializing='Establishing a stable reading',
             temporal_deviation='Rate change needs another window').get(row.get('unavailable_reason'),labels['uncertain'])
     if state['status']=='unavailable' and row is not None:

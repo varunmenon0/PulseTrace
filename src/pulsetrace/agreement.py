@@ -3,6 +3,15 @@ import math
 
 METHOD_AGREEMENT_TOLERANCE_BPM = 5.
 
+
+def agreement_withheld_reason(check):
+    """Separate a missing corroborating estimate from a conflicting estimate."""
+    if not check:return None
+    if check.get('status')=='method_disagreement':return 'method_disagreement'
+    if check.get('policy')=='require' and check.get('status')=='insufficient_estimates':
+        return 'insufficient_method_support'
+    return None
+
 def method_agreement(green_bpm, pos_bpm, *, background_bpm=None, tolerance=METHOD_AGREEMENT_TOLERANCE_BPM):
     if not math.isfinite(tolerance) or tolerance <= 0:
         raise ValueError('tolerance must be finite and positive')

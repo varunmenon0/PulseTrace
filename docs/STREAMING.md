@@ -103,6 +103,12 @@ label **Single-method estimate**; this policy does not require two-method suppor
 for every reading. If only the other method succeeds, it is not used as a fallback.
 `--agreement-policy off` explicitly restores the prior display behavior for comparisons.
 
+For the larger-face source, the optional `--agreement-policy require` also
+withholds a POS candidate when green has no accepted candidate. See
+[required method support](REQUIRED_METHOD_SUPPORT.md) for the measured loss of
+coverage, unchanged raw results and remaining false-positive limitations. The
+default remains `flag`.
+
 With `flag` enabled, window events have:
 
 - `bpm`, `status`, `display_bpm`, and `display_status`: the display-policy outcome;
