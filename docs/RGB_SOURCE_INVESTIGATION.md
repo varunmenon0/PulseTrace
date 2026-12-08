@@ -216,3 +216,26 @@ On the three manual reference windows shared by the original and edge-weighted r
 Restricting the rolling edge-weighted scan to larger-face spectral rejections recovered the same four scored manual readings as the fixed-window fallback and produced the same 4.61 BPM overall mean difference. The smoothed widget contours recovered three scored gaps, two with errors over 17 BPM. No rolling fallback recovered a spectral gap on the public clip. Manual 1 had no usable reference. The replay therefore supports further testing of PulseTrace edge weighting and repeated candidates together. The tested widget contours, cached screening and smoothing have mixed availability and worse marked-session errors.
 
 The saved-camera comparison uses the local MediaPipe model, existing landmarks and original frame cadence. Browser-specific capture settings, detector scheduling and exact CSS/canvas rendering are outside this experiment. A synthetic frame verified contour filling, cache reuse, clipped pixel rejection and clearing the sampler after face loss. The same saved-video replay command above now includes the contour lanes and writes fresh and held values in a separate rolling section.
+
+### Contour fallback with recent-reading agreement
+
+The replay tried the fixed-support widget contours only after a larger-face spectral rejection. A candidate had to be within 5 BPM of the median of the last three fresh larger-face estimates, with at least two available in the previous 12 seconds of the same session. Method disagreements stayed under the original policy. Recovered values and held display values never entered the history. The rule used no timed marks to make a decision.
+
+| Recording | Larger-face returned / scored | Ungated contour fallback returned / scored | History-gated contour fallback returned / scored |
+|---|---:|---:|---:|
+| Manual 1 | 15 / 0 | 17 / 0 | 15 / 0 |
+| Manual 2 | 12 / 10 | 14 / 12 | 12 / 10 |
+| Public contact reference | 25 / 24 | 25 / 24 | 25 / 24 |
+| Manual 3 | 22 / 21 | 22 / 21 | 22 / 21 |
+| Manual 4, side lighting | 21 / 20 | 22 / 21 | 22 / 21 |
+
+Manual 4's 60.6 BPM candidate passed against a recent median of 62.3 BPM and was 0.15 BPM from the nominal tap reference. Across its scored readings, the mean absolute difference moved from 2.17 to 2.07 BPM. Manual 2's history centered at 80.0 BPM and rejected both contour candidates. The 51.0 BPM candidate would have missed the nominal tap reference by 20.49 BPM. The 73.2 BPM candidate would have been within 1.36 BPM of the reference. The history check can withhold a useful reading after recent estimates drift. Manual 1's candidates lacked enough recent accepted readings to evaluate. The comparison covered 124 overlapping windows, with one scored recovery after history gating.
+
+Run against an archived window log and its matching output from the sampling probe. Repeat the `--case` pair for each recording. This experiment stays offline pending stronger evidence from sessions with spectral gaps and reference measurements.
+
+```sh
+.venv/bin/python scripts/probe_contour_fallback.py \
+  --case outputs/webcam-manual-validation-4-analysis/capture/stream.jsonl \
+         outputs/webcam-manual-validation-4-sampling.json \
+  --output outputs/contour-history-comparison.json
+```
