@@ -1,17 +1,22 @@
-"""Bounded presentation of a previous estimate; never fills measurement windows."""
+"""Smooth fresh display estimates and briefly retain them across signal gaps."""
+from collections import deque
 from copy import deepcopy
 import math
+from statistics import median
 
 
 class HoldLastEstimate:
+    smoothing_seconds = 6.
+    smoothing_windows = 3
     allowed_reasons = ('spectral_rejection', 'method_disagreement')
 
-    def __init__(self, max_age_seconds=6., *, confirmation_step=None):
+    def __init__(self, max_age_seconds=6., *, confirmation_step=None, smooth_readings=False):
         if (isinstance(max_age_seconds,bool) or not math.isfinite(max_age_seconds)
                 or not 0<=max_age_seconds<=12):
             raise ValueError('Hold time must be between 0 and 12 seconds')
         self.max_age_seconds=float(max_age_seconds)
         self.confirmation_step = confirmation_step
+        self.smoothing_history = deque(maxlen=self.smoothing_windows) if smooth_readings else None
         self.previous_candidate = None
         self.confirmed = False
         self.session=None
@@ -26,13 +31,17 @@ class HoldLastEstimate:
 
     def update(self, state, now):
         if not math.isfinite(now):raise ValueError('Display time must be finite')
-        if not self.max_age_seconds and self.confirmation_step is None:return state
+        history = self.smoothing_history
+        if not self.max_age_seconds and self.confirmation_step is None and history is None:
+            return state
         if state['session']!=self.session:
             self.session=state['session']
             self.accepted=None
             self.seen_start=None
             self.previous_candidate = None
             self.confirmed = False
+            if history is not None:
+                history.clear()
         row=state.get('latest_window')
         prior_start = self.seen_start
         fresh=False
@@ -62,15 +71,29 @@ class HoldLastEstimate:
             # Face loss, capture stalls, resets and preparation invalidate the
             # cache. A repeat of an old window cannot revive it.
             self.accepted=None
+            if history is not None:
+                history.clear()
             return state
         if status=='estimate':
             if fresh and state['bpm'] is not None and row['observed_at_s']<=now:
                 self.accepted={k:deepcopy(row[k]) for k in
                     ('session','start_s','end_s','observed_at_s','analysis_start_s','analysis_end_s')}
-                self.accepted['bpm']=state['bpm']
+                self.accepted['bpm'] = state['bpm']
+                if history is not None:
+                    observed = row['observed_at_s']
+                    while history and observed-history[0][0] > self.smoothing_seconds:
+                        history.popleft()
+                    history.append((observed, state['bpm']))
+                    self.accepted['bpm'] = median(bpm for _, bpm in history)
+            if history is not None and self.accepted is not None and row is not None:
+                if row['session'] == self.session and row['start_s'] == self.accepted['start_s']:
+                    return dict(state, bpm=self.accepted['bpm'], measurement_bpm=state['bpm'],
+                                display_median_windows=len(history))
             return state
         if row is None or (not pending and row.get('unavailable_reason') not in self.allowed_reasons):
             self.accepted=None
+            if history is not None:
+                history.clear()
             return state
         if self.accepted is None:return state
         age=now-self.accepted['observed_at_s']

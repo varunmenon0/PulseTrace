@@ -75,6 +75,8 @@ def main(argv=None):
     live.add_argument('--update-seconds',type=float,choices=[2.,6.],default=2.,help='Rolling result refresh interval; each window remains 12 seconds')
     live.add_argument('--contour-fallback', action='store_true',
                       help='Try contour sampling when larger-face signal is weak and recent strong readings agree')
+    live.add_argument('--smooth-readings', action=argparse.BooleanOptionalAction, default=True,
+                      help='Display the median of up to three recent fresh readings (default: on)')
     live.add_argument('--confirm-readings', action='store_true',
                       help='Show a fresh BPM after two consecutive window estimates agree within 5 BPM')
     live.add_argument('--hold-seconds',type=float,default=6.,
@@ -200,6 +202,7 @@ def main(argv=None):
                                          step_seconds=args.update_seconds,hold_seconds=args.hold_seconds,
                                          face_sampling_comparison=args.face_sampling_comparison,
                                          confirm_readings=args.confirm_readings, contour_fallback=args.contour_fallback,
+                                         smooth_readings=args.smooth_readings,
                                          **options)
             print(json.dumps(summary, indent=2))
             return 0 if summary['estimated_windows'] else 2

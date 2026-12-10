@@ -247,3 +247,9 @@ The window log retains both methods' original estimates and records the decision
 Use a new output folder. This mode measures the forehead and cheek contours on each frame and considers a contour BPM only when larger-face POS fails the spectral quality check. A fallback needs a strong contour signal and must be within 5 BPM of the median of two or three recent larger-face estimates with at least 55% spectral concentration. Older readings expire after 12 seconds. The fallback's own readings never become reference points.
 
 The preview labels accepted fallback readings. The summary reports `contour_recovered_windows`. Sample replay restores the policy using archived RGB means. The raw larger-face result remains available in the window log. [Offline comparison](RGB_SOURCE_INVESTIGATION.md#quality-filtered-reference-windows)
+
+## Smoother webcam display
+
+The webcam shows the median of up to three fresh readings from the past six seconds. It starts with the first eligible reading and uses additional readings as they arrive. During a brief gap, the previous displayed median can appear with its age under the existing hold policy. Face loss, capture stalls and session resets clear the history.
+
+The preview labels a median based on multiple readings **Smoothed heart rate**. The state log records both the displayed BPM and the current measured BPM. The window log remains the source for the original estimates and replay. Add `--no-smooth-readings` to see each eligible reading directly.

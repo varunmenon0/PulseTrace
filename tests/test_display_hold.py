@@ -206,3 +206,31 @@ def test_confirmation_clears_on_stall_rejection_and_new_session_without_hold():
     display.update(state(6, reason='spectral_rejection'), 18.5)
     assert display.update(state(8), 20.5)['bpm'] is None
     assert display.update(state(10, session=1), 22.5)['bpm'] is None
+
+
+def test_live_median_uses_distinct_fresh_windows_and_preserves_raw_bpm():
+    display = HoldLastEstimate(smooth_readings=True)
+    for start, bpm, expected in [(0, 60, 60), (2, 60, 60), (4, 75, 60), (6, 75, 75)]:
+        given = state(start, bpm=bpm)
+        for now in (start+12.5, start+12.6):
+            shown = display.update(given, now)
+            assert shown['bpm'] == expected
+            assert shown['measurement_bpm'] == given['bpm'] == bpm
+            assert shown['latest_window']['bpm'] == bpm
+            assert shown['display_median_windows'] == min(3, start//2+1)
+    held = display.update(state(8, reason='spectral_rejection'), 20.5)
+    assert held['status'] == 'retained' and held['bpm'] == 75
+    assert display.update(state(12, reason='spectral_rejection'), 24.5)['bpm'] is None
+
+
+def test_live_median_expires_and_clears_on_face_loss_even_with_hold_disabled():
+    display = HoldLastEstimate(0, smooth_readings=True)
+    display.update(state(0, bpm=60), 12.5)
+    display.update(state(2, bpm=60), 14.5)
+    gap = state(4, reason='spectral_rejection')
+    assert display.update(gap, 16.5)['bpm'] is None
+    assert display.update(state(10, bpm=90), 22.5)['bpm'] == 90
+    interrupted = dict(state(10), status='waiting_for_face', bpm=None)
+    display.update(interrupted, 23.)
+    assert display.update(state(12, bpm=60), 24.5)['display_median_windows'] == 1
+    assert display.update(state(0, bpm=80, session=1), 25.)['bpm'] == 80

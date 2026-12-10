@@ -316,7 +316,10 @@ def preview_frame(bgr, points, state, now, background=None):
     image.paste(video, (40+(640-video.width)//2, 120+(480-video.height)//2))
     face_primary=state.get('primary_source')=='face-skin'
     retained=state['status']=='retained'
-    text(draw, 'Last heart-rate estimate' if retained else 'Estimated heart rate', (730, 130), 21, '#6E6E73')
+    title = 'Last heart-rate estimate' if retained else 'Estimated heart rate'
+    if state.get('display_median_windows', 0) > 1:
+        title = 'Smoothed heart rate'
+    text(draw, title, (730, 130), 21, '#6E6E73')
     value = '—' if state['bpm'] is None else f"{state['bpm']:.1f}"
     text(draw, value, (723, 185), 85, '#6E6E73' if retained else '#1D1D1F')
     if state['bpm'] is not None:
@@ -406,7 +409,7 @@ def webcam(tracker, output, *, device=0, sampling='fractional', method='pos', co
            tracking_diagnostics=False,min_peak_fraction=.35,face_skin_diagnostic=False,capture_size=(640,480),primary_source='face-skin',
            stability_policy='off', comparison_diagnostics=None, step_seconds=6.,
            prepare_seconds=0., camera_controls='off', hold_seconds=0., face_sampling_comparison=False, confirm_readings=False,
-           contour_fallback=False):
+           contour_fallback=False, smooth_readings=True):
     from .capture import CameraSession
     from .capture import validate_capture_size
     capture_size=validate_capture_size(capture_size)
@@ -428,7 +431,8 @@ def webcam(tracker, output, *, device=0, sampling='fractional', method='pos', co
     if face_sampling_comparison and Path(output).exists():
         raise ValueError('Choose a new output folder for the paired face sampling capture')
     from .display_hold import HoldLastEstimate
-    display=HoldLastEstimate(hold_seconds, confirmation_step=step_seconds if confirm_readings else None)
+    display=HoldLastEstimate(hold_seconds, confirmation_step=step_seconds if confirm_readings else None,
+                             smooth_readings=smooth_readings)
     from .capture_guidance import CaptureGuidance,CONFIG as GUIDANCE_CONFIG
     guidance=CaptureGuidance();latest_guidance=None
     engine = PulseStream(method=method, consensus=consensus, window_policy=window_policy,
@@ -457,6 +461,9 @@ def webcam(tracker, output, *, device=0, sampling='fractional', method='pos', co
         metadata['display_confirmation'] = dict(consecutive_windows=2, tolerance_bpm=5, step_seconds=step_seconds)
     if contour_fallback:
         metadata['contour_fallback'] = metadata['configuration']['contour_fallback']
+    if smooth_readings:
+        metadata['display_smoothing'] = dict(method='median', max_windows=display.smoothing_windows,
+                                             history_seconds=display.smoothing_seconds)
     if hold_seconds:metadata['display_hold']=display.configuration()
     metadata['scan_preparation']=dict(minimum_face_seconds=prepare_seconds,camera_controls=camera_controls,
         discarded_before_measurement=True,progress='Preparation and first-window collection, not confidence')
@@ -562,6 +569,9 @@ def webcam(tracker, output, *, device=0, sampling='fractional', method='pos', co
                         if latest_guidance is not None:state['capture_guidance']=latest_guidance
                         key = (state['status'],state['session'],state['bpm'],
                                None if latest_guidance is None else latest_guidance['reason'])
+                        if smooth_readings:
+                            # Emit each measured update even when its displayed median repeats.
+                            key += (state.get('measurement_bpm'), (state.get('latest_window') or {}).get('start_s'))
                         if key != last_state:
                             emit(dict(type='state', source_time_s=now, **state))
                             console=dict(status=state['status'],bpm=state['bpm'])
