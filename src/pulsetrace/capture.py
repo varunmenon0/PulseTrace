@@ -28,12 +28,13 @@ def processing_frame(frame,size):
 class CameraSession:
     def __init__(self, tracker, sampler, *, device=0, queue_size=120,
                  capture_factory=None, clock=time.monotonic,capture_size=None,
-                 controls_policy='off', controls_factory=None):
+                 controls_policy='off', controls_factory=None, video_feedback=False):
         if not isinstance(queue_size, int) or isinstance(queue_size, bool) or queue_size < 1:
             raise ValueError('Camera queue_size must be a positive integer')
         if not isinstance(device, int) or device < 0:
             raise ValueError('Camera index must be a nonnegative integer')
         self.tracker, self.sampler, self.device = tracker, sampler, device
+        self.video_feedback = video_feedback
         if controls_policy not in ('off','auto-lock'):raise ValueError('Unknown camera controls policy')
         self.controls_policy=controls_policy
         self.controls_factory=controls_factory
@@ -166,6 +167,10 @@ class CameraSession:
 
     def _sample(self):
         previous_raw_shape=None
+        latest_observation = None
+        observed_at = -float('inf')
+        if self.video_feedback:
+            from .capture_guidance import CONFIG, observe_frame
         try:
             while not self.stop.is_set():
                 try:
@@ -181,6 +186,11 @@ class CameraSession:
                 sample = self.sampler.sample(frame, points, timestamp)
                 if previous_raw_shape is not None and raw_shape!=previous_raw_shape:
                     sample.reset_reason='camera_format_change'
+                if self.video_feedback:
+                    if raw_shape != previous_raw_shape or timestamp-observed_at >= CONFIG['observation_interval_seconds']:
+                        latest_observation = observe_frame(frame, raw_shape)
+                        observed_at = timestamp
+                    sample.video_observation = latest_observation
                 previous_raw_shape=raw_shape
                 finished = time.perf_counter()
                 with self.lock:

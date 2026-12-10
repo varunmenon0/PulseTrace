@@ -433,7 +433,7 @@ def webcam(tracker, output, *, device=0, sampling='fractional', method='pos', co
     from .display_hold import HoldLastEstimate
     display=HoldLastEstimate(hold_seconds, confirmation_step=step_seconds if confirm_readings else None,
                              smooth_readings=smooth_readings)
-    from .capture_guidance import CaptureGuidance,CONFIG as GUIDANCE_CONFIG
+    from .capture_guidance import CaptureGuidance, CONFIG as GUIDANCE_CONFIG, guidance_for_state
     guidance=CaptureGuidance();latest_guidance=None
     engine = PulseStream(method=method, consensus=consensus, window_policy=window_policy,
                          agreement_policy=agreement_policy,min_peak_fraction=min_peak_fraction,primary_source=primary_source,
@@ -498,7 +498,7 @@ def webcam(tracker, output, *, device=0, sampling='fractional', method='pos', co
             tracking_log.flush()
         try:
             with CameraSession(tracker, sampler, device=device,capture_size=capture_size,
-                               controls_policy=camera_controls) as camera:
+                               controls_policy=camera_controls, video_feedback=True) as camera:
                 last_controls=None
                 try:
                     while seconds is None or time.monotonic()-camera.started < seconds:
@@ -524,9 +524,13 @@ def webcam(tracker, output, *, device=0, sampling='fractional', method='pos', co
                                 state.update(status='preparing',bpm=None,
                                     scan=preparation.presentation(engine,sample.time,controls))
                                 state['capture_guidance']=latest_guidance
-                                if last_state is None:
-                                    emit(dict(type='state',source_time_s=sample.time,**state))
-                                last_state=('preparing',engine.session,None,latest_guidance['reason'])
+                                preparation_key = ('preparing', engine.session, None, latest_guidance['reason'])
+                                if preparation_key != last_state:
+                                    emit(dict(type='state', source_time_s=sample.time, **state))
+                                    if latest_guidance['reason'] is not None:
+                                        print(json.dumps(dict(status='preparing', bpm=None,
+                                                              guidance=latest_guidance['message'])), flush=True)
+                                last_state = preparation_key
                             if not prepared:
                                 # Preview still runs during preparation. These samples
                                 # never enter the archive or estimator, so replay has
@@ -566,9 +570,11 @@ def webcam(tracker, output, *, device=0, sampling='fractional', method='pos', co
                         if not preparation.ready:
                             state.update(status='preparing',bpm=None)
                         state=display.update(state,now)
-                        if latest_guidance is not None:state['capture_guidance']=latest_guidance
+                        current_guidance = guidance_for_state(latest_guidance, state)
+                        if current_guidance is not None:
+                            state['capture_guidance'] = current_guidance
                         key = (state['status'],state['session'],state['bpm'],
-                               None if latest_guidance is None else latest_guidance['reason'])
+                               None if current_guidance is None else current_guidance['reason'])
                         if smooth_readings:
                             # Emit each measured update even when its displayed median repeats.
                             key += (state.get('measurement_bpm'), (state.get('latest_window') or {}).get('start_s'))
@@ -576,8 +582,8 @@ def webcam(tracker, output, *, device=0, sampling='fractional', method='pos', co
                             emit(dict(type='state', source_time_s=now, **state))
                             console=dict(status=state['status'],bpm=state['bpm'])
                             if state['status']=='retained':console['last_update_age_seconds']=state['held_estimate']['age_seconds']
-                            if latest_guidance is not None and latest_guidance['reason'] is not None:
-                                console['guidance']=latest_guidance['message']
+                            if current_guidance is not None and current_guidance['reason'] is not None:
+                                console['guidance']=current_guidance['message']
                             print(json.dumps(console),flush=True)
                             last_state = key
                         if preview:

@@ -22,6 +22,7 @@ class Sample:
     face_skin: dict | None = None
     face_sampling_comparison: dict | None = None  # Separate optional numeric sidecar.
     contour_rgb: np.ndarray | None = None
+    video_observation: dict | None = None  # Preview-only numeric camera feedback.
 
 
 class FrameSampler:

@@ -253,3 +253,9 @@ The preview labels accepted fallback readings. The summary reports `contour_reco
 The webcam shows the median of up to three fresh readings from the past six seconds. It starts with the first eligible reading and uses additional readings as they arrive. During a brief gap, the previous displayed median can appear with its age under the existing hold policy. Face loss, capture stalls and session resets clear the history.
 
 The preview labels a median based on multiple readings **Smoothed heart rate**. The state log records both the displayed BPM and the current measured BPM. The window log remains the source for the original estimates and replay. Add `--no-smooth-readings` to see each eligible reading directly.
+
+## Live camera feedback
+
+The preview and console show one actionable camera hint at a time, including during preparation. PulseTrace can flag a very dark feed, an apparently blocked lens, low delivered resolution, uneven light, movement, slow sampling, and a weak pulse signal. A possible forehead obstruction is inferred when both cheeks look usable and the forehead is missing or much darker. Lighting and obstructions can look similar on camera.
+
+These hints use thumbnails, tracked regions and the current measurement state. The delivered-resolution hint uses the incoming camera image before any software resizing. Short changes are filtered before new warnings appear. State events record the reason and the numeric observations behind it.

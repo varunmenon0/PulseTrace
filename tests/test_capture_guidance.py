@@ -48,3 +48,47 @@ def test_small_face_guidance_uses_geometry_not_expected_heart_rate():
     s=sample()
     for value in s.geometry.values():value[4]=45
     assert CaptureGuidance().update(s)['reason']=='small_face'
+
+
+@pytest.mark.parametrize(('scenario', 'reason'), [
+    ('blocked', 'camera_obstructed'),
+    ('dark', 'poor_lighting'),
+    ('forehead', 'forehead_obstructed'),
+    ('resolution', 'low_webcam_resolution'),
+    ('slow', 'weak_video'),
+])
+def test_sustained_camera_feedback(scenario, reason):
+    s = sample()
+    s.video_observation = dict(frame_size=[640, 480], frame_luma=100., frame_luma_spread=55.)
+    if scenario == 'blocked':
+        s.video_observation.update(frame_luma=5., frame_luma_spread=2.)
+        for name in s.rgb:
+            s.pixels[name] = 0
+    elif scenario == 'dark':
+        s.video_observation.update(frame_luma=20., frame_luma_spread=30.)
+    elif scenario == 'forehead':
+        s.pixels['forehead'] = 0
+    elif scenario == 'resolution':
+        s.video_observation['frame_size'] = [320, 240]
+    guide = CaptureGuidance()
+    rate = 10 if scenario == 'slow' else 30
+    initial = guide.update(s)
+    assert initial['reason'] != reason
+    for tick in range(1, rate*3):
+        result = guide.update(replace(s, time=tick/rate))
+    assert result['reason'] == reason
+
+
+def test_observed_resolution_uses_delivered_frame_and_weak_window_preserves_measurement():
+    from pulsetrace.capture_guidance import guidance_for_state, observe_frame
+
+    s = sample()
+    s.video_observation = observe_frame(np.full((240, 320, 3), 120, np.uint8), (720, 1280, 3))
+    assert s.video_observation['frame_size'] == [1280, 720]
+    guidance = CaptureGuidance().update(s)
+    assert guidance['reason'] is None
+    window = dict(unavailable_reason='spectral_rejection', bpm=None)
+    state = dict(status='retained', bpm=60., latest_window=window)
+    assert guidance_for_state(guidance, state)['reason'] == 'weak_video'
+    assert state == dict(status='retained', bpm=60., latest_window=window)
+    assert guidance_for_state(guidance, dict(state, status='capture_stalled'))['reason'] == 'capture_stalled'
