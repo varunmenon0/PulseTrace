@@ -19,6 +19,7 @@ settings and results; see each protocol before comparing scores.
 ## Development and design
 
 - [Streaming prototype](STREAMING.md): branch-only replay engine and local webcam command.
+- [Local browser preview](../tools/browser/README.md) with camera setup, face tracking, and signal confidence.
 - [Larger-face camera comparison](FACE_SKIN_CAMERA.md): opt-in paired RGB capture, secondary preview, and exact diagnostic replay.
 - [Larger-face main estimate](FACE_SKIN_PRIMARY.md): lean live default, single-BPM display, signal-quality percentage, and exact archive replay.
 - [Spectral stability study](SPECTRAL_STABILITY.md): same-support averaging experiments, synthetic controls, and reasons to preserve live defaults.

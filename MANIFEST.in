@@ -27,3 +27,4 @@ recursive-include examples/live-stability *.json
 recursive-include docs *.md
 recursive-include assets *.md *.png *.mp4
 recursive-include tools/camera-probe *.html *.js *.cjs
+recursive-include tools/browser *.html *.css *.mjs *.md

@@ -1,0 +1,52 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { Scan, estimate } from './signal.mjs';
+
+function colors(at, rates) {
+  return rates.map((rate,index) => {
+    const pulse = Math.sin(2*Math.PI*rate*at/60 + index*.12);
+    const light = .25*Math.sin(2*Math.PI*.17*at);
+    return [165+1.1*pulse+light,121+2.5*pulse+light,92+.7*pulse+light];
+  });
+}
+
+test('three clean regions can confirm a whole-number estimate around six seconds', () => {
+  const scan = new Scan();
+  let time;
+  for (let i=0; i<=240; i++) {
+    time = i/30;
+    scan.push(time,colors(time,[72,72,72]));
+    if (scan.display !== null) break;
+    assert.ok(scan.progress()<100);
+  }
+  assert.ok(time>=5.6 && time<=6.5, `first result at ${time}`);
+  assert.ok(Number.isInteger(scan.display));
+  assert.ok(Math.abs(scan.display-72)<=3);
+  assert.equal(scan.progress(),100);
+  const value = scan.display;
+  scan.push(time+.1,null);
+  assert.equal(scan.display,value);
+  assert.equal(scan.confidence,null);
+});
+
+test('a flat trace, conflicting regions and a camera interruption do not give an early result', () => {
+  for (const rates of [[0,0,0],[61,84,105]]) {
+    const frames = Array.from({length:182},(_,i) => ({at:i/30,rgb:colors(i/30,rates)}));
+    assert.equal(estimate(frames,true),null);
+  }
+  const scan = new Scan();
+  for (let i=0; i<150; i++) scan.push(i/30,colors(i/30,[72,72,72]));
+  assert.ok(scan.progress()>65);
+  scan.push(8,colors(8,[72,72,72]));
+  assert.equal(scan.progress(),0);
+  assert.equal(scan.display,null);
+});
+
+test('confirmed change in rate eventually replaces the previous display', () => {
+  const scan = new Scan();
+  for (let i=0; i<=230; i++) scan.push(i/30,colors(i/30,[60,60,60]));
+  assert.ok(Math.abs(scan.display-60)<=3);
+  scan.interrupt();
+  for (let i=260; i<=680; i++) scan.push(i/30,colors(i/30,[90,90,90]));
+  assert.ok(Math.abs(scan.display-90)<=3);
+});
