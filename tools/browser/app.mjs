@@ -40,6 +40,7 @@ function showBars() {
   const value = String(scan?.display ?? '—');
   if (readout.value !== value) readout.value = value;
   byId('reading-title').textContent = scan?.provisional ? 'Early heart rate estimate' : 'Estimated heart rate';
+  byId('scan-progress').hidden = progress === 100;
   const progressBar = byId('progress');
   byId('progress-number').textContent = scan?.checkingSignal ? 'Checking signal' : `${progress}%`;
   if (scan?.checkingSignal) progressBar.removeAttribute('aria-valuenow');
