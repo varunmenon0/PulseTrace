@@ -35,7 +35,7 @@
           <button id="main-action" type="button">Enable camera</button>
           <button id="close-camera" type="button" class="secondary" hidden>Turn off camera</button>
         </div>
-        <p class="camera-note">Camera frames are processed on this device.</p>
+        <p class="camera-note">Your webcam footage is processed locally and never leaves your device.</p>
         <p id="feedback" class="feedback" role="status">Enable your camera to begin.</p>
       </section>
       <section class="card measure-card" aria-labelledby="reading-title">
@@ -49,6 +49,10 @@
           <div class="metric"><span id="confidence-label">Signal confidence</span><span id="confidence-number">—</span></div>
           <div id="confidence" class="bar confidence" role="meter" aria-labelledby="confidence-label" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-valuetext="Unavailable"><span></span></div>
           <p class="metric-note">Confidence reflects recent camera signal clarity.</p>
+        </div>
+        <div class="measurement-notes">
+          <p>PulseTrace is experimental. Accuracy is not guaranteed. Use it for informational purposes only, not for medical advice, diagnosis, or treatment.</p>
+          <p>Sudden changes in lighting or movement can cause pulse readings to jump. For a steadier estimate, keep still in even light.</p>
         </div>
       </section>
     </div>

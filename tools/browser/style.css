@@ -49,7 +49,9 @@ button:disabled { opacity: .65; cursor: wait; }
 button.secondary { color: var(--rose-dark); background: var(--rose-pale); }
 button.secondary:hover { background: #f9dfe8; }
 button:focus-visible, a:focus-visible { outline: 3px solid var(--rose); outline-offset: 4px; }
-.camera-note, .metric-note { color: var(--muted); font-size: .85rem; margin-top: 9px; }
+.camera-note, .metric-note, .measurement-notes { color: var(--muted); font-size: .85rem; margin-top: 9px; }
+.measurement-notes { border-top: 1px solid var(--line); margin-top: 16px; padding-top: 12px; }
+.measurement-notes p + p { margin-top: 6px; }
 .feedback { margin-top: 13px; color: #554451; background: #f8f4f7; border-radius: 12px; padding: 9px 12px; font-size: .92rem; }
 .feedback[data-warn="true"] { background: var(--rose-pale); color: #821737; }
 .measure-card { padding: 22px; }
