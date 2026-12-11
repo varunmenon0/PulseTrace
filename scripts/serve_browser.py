@@ -3,6 +3,7 @@ import argparse
 import hashlib
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 import io
+import json
 from pathlib import Path
 import shutil
 import tarfile
@@ -55,11 +56,38 @@ def prepare(runtime_archive):
     return model
 
 
-def handler(model):
+def browser_files(model):
     public_files = {"/" + name: APP / name for name in APP_FILES}
     public_files.update({"/vendor/" + name: CACHE / "vendor" / name for name in RUNTIME_FILES})
-    public_files["/"] = APP / "index.html"
     public_files["/model/face_landmarker.task"] = model
+    return public_files
+
+
+def export_static(model, destination):
+    destination.mkdir(parents=True, exist_ok=True)
+    if any(destination.iterdir()):
+        raise ValueError("Choose an empty directory for the browser export.")
+    for route, source in browser_files(model).items():
+        target = destination / route.lstrip("/")
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(source, target)
+    shutil.copyfile(ROOT / "LICENSE", destination / "LICENSE.txt")
+    shutil.copyfile(ROOT / "licenses/MediaPipe-Apache-2.0.txt", destination / "vendor/LICENSE.txt")
+    config = {
+        "framework": None,
+        "headers": [{
+            "source": "/(.*)",
+            "headers": [
+                {"key": "Permissions-Policy", "value": "camera=(self), microphone=()"},
+            ],
+        }],
+    }
+    (destination / "vercel.json").write_text(json.dumps(config, indent=2) + "\n", encoding="utf-8")
+
+
+def handler(model):
+    public_files = browser_files(model)
+    public_files["/"] = APP / "index.html"
 
     class BrowserHandler(SimpleHTTPRequestHandler):
         extensions_map = {**SimpleHTTPRequestHandler.extensions_map,
@@ -80,8 +108,13 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--port", type=int, default=8765)
     parser.add_argument("--runtime-archive", type=Path, help="Use a local copy of the pinned runtime archive")
+    parser.add_argument("--export-static", type=Path, help="Export the browser app to an empty directory for Vercel")
     args = parser.parse_args()
     model = prepare(args.runtime_archive)
-    with ThreadingHTTPServer(("127.0.0.1", args.port), handler(model)) as server:
-        print(f"PulseTrace browser preview at http://127.0.0.1:{server.server_port}/", flush=True)
-        server.serve_forever()
+    if args.export_static is not None:
+        export_static(model, args.export_static)
+        print(f"PulseTrace browser export at {args.export_static.resolve()}")
+    else:
+        with ThreadingHTTPServer(("127.0.0.1", args.port), handler(model)) as server:
+            print(f"PulseTrace browser preview at http://127.0.0.1:{server.server_port}/", flush=True)
+            server.serve_forever()

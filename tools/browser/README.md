@@ -16,6 +16,17 @@ Signal confidence describes spectral clarity and regional agreement. A raw score
 
 Run the browser signal tests with `node --test tools/browser/signal.test.mjs`. The browser estimator and camera runtime are separate from the Python webcam CLI.
 
+## Vercel deployment
+
+Export the browser app to an empty directory and deploy that directory with the Vercel CLI:
+
+```sh
+python3 scripts/serve_browser.py --export-static /tmp/pulsetrace-web
+vercel deploy --prod --cwd /tmp/pulsetrace-web
+```
+
+The export includes the browser files, pinned MediaPipe assets, licenses, and camera permissions header. The hosted app processes camera frames in the browser. The recording archives are excluded from the export.
+
 ## First-reading replay
 
 A matched-clock comparison replayed eight saved PulseTrace RGB archives through the original browser estimator and the first-reading update (`66b1bea`). The larger-face lane used the archived skin measurements. This isolates the estimator and excludes browser permission, model loading, and differences in the browser image sampler. The update displayed a first reading within 6.5 seconds in seven runs, compared with three with the prior confirmation-only update (`d383c20`) and zero with the original browser estimator. Five of those seven first readings were preliminary. At 176 of 178 original update points the update had a fresh confirmed reading within the previous six seconds, compared with 138 with the original browser estimator.

@@ -95,7 +95,7 @@ async function openCamera() {
   updateHint('Allow camera access when your browser asks.');
   try {
     if (!navigator.mediaDevices?.getUserMedia) {
-      stopCamera('Open PulseTrace on localhost to use your camera.');
+      stopCamera('Open PulseTrace on HTTPS or localhost to use your camera.');
       return;
     }
     const granted = await navigator.mediaDevices.getUserMedia({audio:false,video:{
