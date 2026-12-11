@@ -1,4 +1,4 @@
-import { Scan } from './signal.mjs';
+import { Scan, displayConfidence } from './signal.mjs';
 
 const byId = id => document.getElementById(id);
 const video = byId('video'), canvas = byId('mesh'), viewport = byId('viewport');
@@ -13,7 +13,7 @@ const regions = [
   [116,117,118,101,36,203,206,216,192,213,147,123],
   [345,346,347,330,266,423,426,436,433,376,352],
 ];
-let detector, lines, stream, phase = 'off', scan, frameId, useVideoCallback;
+let detector, lines, oval, stream, phase = 'off', scan, frameId, useVideoCallback;
 let lastTick, lastVideoTime, previousFace, lastHint, session = 0;
 
 function updateHint(message, warn = false) {
@@ -34,7 +34,7 @@ function setPhase(next) {
 }
 
 function showBars() {
-  const progress = scan?.progress() ?? 0, confidence = scan?.confidence ?? null;
+  const progress = scan?.progress() ?? 0, confidence = displayConfidence(scan?.confidence ?? null);
   const readout = byId('bpm');
   const value = String(scan?.display ?? '—');
   if (readout.value !== value) readout.value = value;
@@ -63,6 +63,7 @@ async function loadTracker() {
     detector = await FaceLandmarker.createFromOptions(files, options);
   }
   lines = FaceLandmarker.FACE_LANDMARKS_TESSELATION;
+  oval = FaceLandmarker.FACE_LANDMARKS_FACE_OVAL.map(edge => edge.start);
 }
 
 function stopCamera(message = 'Camera off. Enable it to measure again.') {
@@ -178,7 +179,12 @@ function sampleFace(points) {
     count++;
   }
   if (!points) return { rgb:null, light:light/count };
-  const rgb = regions.map(indices => {
+  const holes = [[33,133,159,145],[362,263,386,374],[61,291,0,17]].map(indices => {
+    const corners = indices.map(i => points[i]);
+    const x = corners.map(p => p.x*w), y = corners.map(p => p.y*h);
+    return [Math.min(...x)-2,Math.max(...x)+2,Math.min(...y)-2,Math.max(...y)+2];
+  });
+  function samplePolygon(indices, exclude=[], stride=1) {
     const polygon = indices.map(index => [points[index].x*w,points[index].y*h]);
     const x0 = Math.max(0,Math.floor(Math.min(...polygon.map(p => p[0]))));
     const y0 = Math.max(0,Math.floor(Math.min(...polygon.map(p => p[1]))));
@@ -186,15 +192,15 @@ function sampleFace(points) {
     const y1 = Math.min(h-1,Math.ceil(Math.max(...polygon.map(p => p[1]))));
     const sum = [0,0,0];
     let usable = 0;
-    for (let y=y0; y<=y1; y++) for (let x=x0; x<=x1; x++) {
-      if (!inside(x+.5,y+.5,polygon)) continue;
+    for (let y=y0; y<=y1; y+=stride) for (let x=x0; x<=x1; x+=stride) {
+      if (!inside(x+.5,y+.5,polygon) || exclude.some(([l,r,t,b]) => x>=l && x<=r && y>=t && y<=b)) continue;
       const at = 4*(y*w+x), r=data[at], g=data[at+1], b=data[at+2];
       if (Math.max(r,g,b)>251 || Math.min(r,g,b)<5) continue;
       sum[0]+=r; sum[1]+=g; sum[2]+=b; usable++;
     }
     return usable >= 10 ? sum.map(value => value/usable) : null;
-  });
-  return {rgb,light:light/count};
+  }
+  return {rgb:regions.map(region => samplePolygon(region)),face:samplePolygon(oval,holes,2),light:light/count};
 }
 
 function conditions(points, sample) {
@@ -246,7 +252,10 @@ function tick(id, now, metadata) {
   const lowResolution = video.videoWidth < 480 || video.videoHeight < 360;
   if (phase === 'measuring') {
     const at = (metadata?.mediaTime ?? video.currentTime);
-    scan.push(at, reason ? null : captured.rgb);
+    const advisory = reason.startsWith('Forehead') || reason.startsWith('Try more even') ||
+      reason.startsWith('Weak video');
+    const usable = (!reason || advisory) && captured.rgb?.filter(Boolean).length >= 2;
+    scan.push(at, usable ? captured.rgb : null, usable ? captured.face : null);
     showBars();
     if (reason) updateHint(reason,true);
     else if (lowResolution) updateHint('Low webcam resolution. Use a higher resolution camera if available.',true);

@@ -50,3 +50,30 @@ test('confirmed change in rate eventually replaces the previous display', () => 
   for (let i=260; i<=680; i++) scan.push(i/30,colors(i/30,[90,90,90]));
   assert.ok(Math.abs(scan.display-90)<=3);
 });
+
+test('progress changes pace and pauses at 99 before the first reading', async () => {
+  const { progressAt, displayConfidence } = await import('./signal.mjs');
+  assert.deepEqual([0,.95,1.75,2.75,3.65,5.30,5.99,7].map(progressAt),[0,66,73,85,89,99,99,99]);
+  assert.deepEqual([null,0,60,75,92].map(displayConfidence),[null,0,80,100,100]);
+  const scan=new Scan();
+  for (let i=0;i<180;i++) scan.push(i/30,colors(i/30,[72,72,72]));
+  assert.equal(scan.progress(),99);
+  assert.equal(scan.display,null);
+  for (let i=180;i<=190;i++) scan.push(i/30,colors(i/30,[72,72,72]));
+  assert.equal(scan.progress(),100);
+});
+
+test('whole-face evidence can support an early reading despite one noisy region', () => {
+  const scan=new Scan();
+  for (let i=0;i<=190;i++) {
+    const at=i/30;
+    scan.push(at,colors(at,[72,72,110]),colors(at,[72,72,72])[0]);
+  }
+  assert.ok(Math.abs(scan.display-72)<=3);
+  const blocked=new Scan();
+  for (let i=0;i<=230;i++) {
+    const at=i/30;
+    blocked.push(at,colors(at,[61,90,115]),colors(at,[72,72,72])[0]);
+  }
+  assert.equal(blocked.display,null);
+});

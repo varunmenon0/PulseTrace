@@ -1,6 +1,6 @@
 /** Camera-only rhythm estimation. Timestamps are seconds, and no expected BPM enters. */
 const FS = 24;
-const EARLY_SECONDS = 5.65;
+const EARLY_SECONDS = 5.05;
 const MAX_GAP = .30;
 const BANDS = [42, 185];
 const med = input => {
@@ -13,14 +13,16 @@ const mean = input => input.reduce((sum, value) => sum+value, 0)/input.length;
 function resample(samples) {
   const first = samples[0].at;
   const length = Math.floor((samples.at(-1).at-first)*FS)+1;
-  const regions = [[], [], []];
+  const regions = [[], [], [], []];
   let index = 0;
   for (let tick = 0; tick < length; tick++) {
     const at = first + tick/FS;
     while (index+1 < samples.length-1 && samples[index+1].at < at) index++;
     const a = samples[index], b = samples[index+1], weight = (at-a.at)/(b.at-a.at);
-    for (let i=0; i<3; i++) {
-      regions[i].push(a.rgb[i].map((channel, k) => channel+(b.rgb[i][k]-channel)*weight));
+    for (let i=0; i<4; i++) {
+      const rgbA = i === 3 ? a.face : a.rgb[i];
+      const rgbB = i === 3 ? b.face : b.rgb[i];
+      regions[i].push(rgbA && rgbB ? rgbA.map((v,k) => v+(rgbB[k]-v)*weight) : null);
     }
   }
   return regions;
@@ -77,16 +79,68 @@ function spectrum(wave) {
   return { bpm, score: near/total, rival: rival/power[peak] };
 }
 
+function strong(candidate, threshold, rivalLimit) {
+  return candidate && candidate.score >= threshold && candidate.rival <= rivalLimit;
+}
+
+function near(a,b,tolerance) {
+  return a && b && Math.abs(a.bpm-b.bpm) <= tolerance;
+}
+
+function greenWave(rgb) {
+  const average = mean(rgb.map(color => color[1]));
+  return rgb.map(color => color[1]/Math.max(1,average)-1);
+}
+
 export function estimate(samples, early) {
   if (samples.length < 20 || samples.at(-1).at-samples[0].at < (early ? EARLY_SECONDS : 9.75)) return null;
-  const candidates = resample(samples).map(rgb => spectrum(pos(rgb))).filter(Boolean);
-  if (candidates.length < (early ? 3 : 2)) return null;
-  const center = med(candidates.map(c => c.bpm));
-  const supported = candidates.filter(c => Math.abs(c.bpm-center)<= (early ? 6 : 8) &&
-      c.score >= (early ? .52 : .35) && c.rival <= (early ? .55 : .80));
-  if (supported.length < (early ? 3 : 2)) return null;
-  const quality = mean(supported.map(c => c.score)) * (supported.length/3)**.5;
-  return { bpm: med(supported.map(c => c.bpm)), confidence: Math.round(100*quality) };
+  const channels = resample(samples);
+  const candidates = channels.slice(0,3).map(rgb => rgb.every(Boolean) ? spectrum(pos(rgb)) : null);
+  const face = channels[3];
+  const whole = face.every(Boolean) ? spectrum(pos(face)) : null;
+  const green = face.every(Boolean) ? spectrum(greenWave(face)) : null;
+  const eligible = candidates.filter(candidate => strong(candidate,early ? .43 : .35,early ? .60 : .80));
+  const backedBy = (candidate,tolerance) => eligible.filter(other => near(candidate,other,tolerance));
+  const regional = eligible.reduce((best,candidate) => {
+    const support = backedBy(candidate,early ? 7 : 8);
+    return support.length > best.length ? support : best;
+  },[]);
+  const greenConflicts = candidate => strong(green,.52,.58) && !near(candidate,green,7);
+
+  // A clean larger-face estimate can survive an independently noisy region.
+  // Early readings require either a regional vote or green corroboration.
+  if (strong(whole,early ? .47 : .35,early ? .62 : .80)) {
+    const votes = backedBy(whole,early ? 7 : 8);
+    const corroborated = votes.length > 0 ||
+      (eligible.length < 2 && strong(green,.45,.65) && near(whole,green,6));
+    if ((!early || corroborated) && (!greenConflicts(whole) || votes.length >= 2)) {
+      return {bpm:whole.bpm,confidence:Math.round(100*whole.score)};
+    }
+  }
+  if (regional.length < 2) return null;
+  const bpm = med(regional.map(c => c.bpm));
+  if (greenConflicts({bpm}) && regional.length < 3) return null;
+  const quality = mean(regional.map(c => c.score)) * (regional.length/3)**.5;
+  return { bpm, confidence: Math.round(100*quality) };
+}
+
+const PROGRESS_STAGES = [[0,0],[.95,66],[1.75,73],[2.75,85],[3.65,89],[5.30,99]];
+const PAUSE_SECONDS = .7;
+const PAUSE_START = PROGRESS_STAGES.at(-1)[0];
+
+export function progressAt(seconds) {
+  for (let i=1; i<PROGRESS_STAGES.length; i++) {
+    const [end,target] = PROGRESS_STAGES[i];
+    if (seconds >= end) continue;
+    const [start,base] = PROGRESS_STAGES[i-1];
+    const time = Math.max(0,(seconds-start)/(end-start));
+    return Math.floor(base+(target-base)*(time*time*(3-2*time)));
+  }
+  return 99;
+}
+
+export function displayConfidence(quality) {
+  return quality === null ? null : Math.min(100,Math.round(100*quality/75));
 }
 
 export class Scan {
@@ -98,29 +152,35 @@ export class Scan {
     this.confidence = null;
     this.lastEvaluation = -Infinity;
     this.lastAccepted = -Infinity;
+    this.plateauSince = null;
   }
 
   interrupt() {
     this.samples = [];
     this.previous = null;
+    this.plateauSince = null;
     this.confidence = null;
   }
 
-  push(at, rgb) {
+  push(at, rgb, face = null) {
     if (!rgb) {
-      this.interrupt();
+      this.confidence = null;
+      if (this.samples.length && at-this.samples.at(-1).at > MAX_GAP) this.interrupt();
       return;
     }
     if (this.samples.length && at-this.samples.at(-1).at>MAX_GAP) this.interrupt();
-    this.samples.push({at,rgb});
+    this.samples.push({at,rgb,face});
     while (at-this.samples[0].at > 12) this.samples.shift();
-    const early = at-this.samples[0].at < 9.75;
-    if (at-this.lastEvaluation < (early ? .29 : .48)) return;
+    const elapsed = at-this.samples[0].at;
+    if (elapsed >= PAUSE_START && this.plateauSince === null) this.plateauSince = at;
+    const early = elapsed < 9.75;
+    if (at-this.lastEvaluation < (early ? .23 : .48)) return;
     this.lastEvaluation = at;
     const tail = early ? this.samples.filter(s => at-s.at <= 6.25) : this.samples;
     const candidate = estimate(tail, early);
     this.confidence = candidate?.confidence ?? null;
-    if (candidate && this.previous && this.previous.early === early &&
+    if (this.plateauSince !== null && at-this.plateauSince >= PAUSE_SECONDS &&
+        candidate && this.previous && this.previous.early === early &&
         Math.abs(candidate.bpm-this.previous.bpm)<=5 &&
         at-this.lastAccepted >= 1.8) {
       this.fresh = this.fresh.filter(value => at-value.at<=6).slice(-2);
@@ -134,9 +194,6 @@ export class Scan {
   progress() {
     if (this.display !== null) return 100;
     if (this.samples.length === 0) return 0;
-    const time = this.samples.at(-1).at-this.samples[0].at;
-    // Fast initial motion with a hard stop below completion until a valid reading.
-    const stage = Math.min(1,time/6);
-    return Math.floor(Math.min(96, 91*(1-(1-stage)**2.1) + Math.max(0,time-6)));
+    return progressAt(this.samples.at(-1).at-this.samples[0].at);
   }
 }
