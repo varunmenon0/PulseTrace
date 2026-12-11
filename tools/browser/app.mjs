@@ -147,7 +147,8 @@ function drawFace(points) {
   mesh.setTransform(dpr,0,0,dpr,0,0);
   mesh.clearRect(0,0,w,h);
   if (!points) return;
-  const scale = Math.min(w/video.videoWidth,h/video.videoHeight);
+  // Match the video element's centered object-fit: cover crop.
+  const scale = Math.max(w/video.videoWidth,h/video.videoHeight);
   const vw = video.videoWidth*scale, vh = video.videoHeight*scale;
   const x = (w-vw)/2, y = (h-vh)/2;
   // Extend the visible mesh toward the hairline along the face's own up axis.
