@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Scan, estimate } from './signal.mjs';
+import { BlinkCheck, Scan, estimate } from './signal.mjs';
 
 function colors(at, rates) {
   return rates.map((rate,index) => {
@@ -9,6 +9,32 @@ function colors(at, rates) {
     return [165+1.1*pulse+light,121+2.5*pulse+light,92+.7*pulse+light];
   });
 }
+
+test('a static face cannot unlock a pulse-shaped color signal', () => {
+  const blink = new BlinkCheck(), scan = new Scan();
+  for (let i=0; i<450; i++) {
+    const at = i/30;
+    const canPublish = blink.observe(at,[.25,.26]);
+    scan.push(at,colors(at,[72,72,72]),null,{canPublish});
+  }
+  assert.equal(scan.display,null);
+  assert.equal(scan.confidence,null);
+  assert.equal(scan.checkingSignal,true);
+});
+
+test('a brief blink permits the six-second reading and expires after a face gap', () => {
+  const blink = new BlinkCheck(), scan = new Scan();
+  for (let i=0; i<=190; i++) {
+    const at = i/30;
+    const eyes = i>=75 && i<=78 ? [.11,.12] : [.25,.26];
+    const canPublish = blink.observe(at,eyes);
+    scan.push(at,colors(at,[72,72,72]),null,{canPublish});
+  }
+  assert.equal(blink.seen,true);
+  assert.ok(Math.abs(scan.display-72)<=3);
+  assert.equal(blink.observe(7,null),false);
+  assert.equal(blink.observe(7.04,[.25,.26]),false);
+});
 
 test('three clean regions can confirm a whole-number estimate around six seconds', () => {
   const scan = new Scan();

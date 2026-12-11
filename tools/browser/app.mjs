@@ -1,4 +1,4 @@
-import { Scan, ConfidenceDisplay } from './signal.mjs';
+import { BlinkCheck, Scan, ConfidenceDisplay } from './signal.mjs';
 
 const byId = id => document.getElementById(id);
 const video = byId('video'), canvas = byId('mesh'), viewport = byId('viewport');
@@ -13,9 +13,11 @@ const regions = [
   [116,117,118,101,36,203,206,216,192,213,147,123],
   [345,346,347,330,266,423,426,436,433,376,352],
 ];
+const eyes = [[33,133,160,144,158,153],[362,263,385,380,387,373]];
 let detector, lines, oval, stream, phase = 'off', scan, frameId, useVideoCallback;
 let lastTick, lastVideoTime, previousFace, lastHint, session = 0;
 let confidenceDisplay = new ConfidenceDisplay();
+let blinkCheck;
 
 function updateHint(message, warn = false) {
   if (message !== lastHint) feedback.textContent = message;
@@ -42,7 +44,8 @@ function showBars() {
   byId('reading-title').textContent = scan?.provisional ? 'Early heart rate estimate' : 'Estimated heart rate';
   byId('scan-progress').hidden = progress === 100;
   const progressBar = byId('progress');
-  byId('progress-number').textContent = scan?.checkingSignal ? 'Checking signal' : `${progress}%`;
+  const checking = scan?.checkingSignal;
+  byId('progress-number').textContent = checking ? (blinkCheck?.seen ? 'Checking signal' : 'Waiting for blink') : `${progress}%`;
   if (scan?.checkingSignal) progressBar.removeAttribute('aria-valuenow');
   else progressBar.setAttribute('aria-valuenow', progress);
   progressBar.firstElementChild.style.width = `${progress}%`;
@@ -246,6 +249,15 @@ function conditions(points, sample) {
   return '';
 }
 
+function eyeOpenness(points) {
+  const distance = (a,b) => Math.hypot(
+    (points[a].x-points[b].x)*video.videoWidth,
+    (points[a].y-points[b].y)*video.videoHeight,
+  );
+  return eyes.map(([cornerA,cornerB,upperA,lowerA,upperB,lowerB]) =>
+    (distance(upperA,lowerA)+distance(upperB,lowerB))/(2*distance(cornerA,cornerB)));
+}
+
 function schedule(id) {
   const callback = (now, metadata) => tick(id, now, metadata);
   frameId = useVideoCallback ? video.requestVideoFrameCallback(callback) : requestAnimationFrame(callback);
@@ -276,11 +288,13 @@ function tick(id, now, metadata) {
     const advisory = reason.startsWith('Forehead') || reason.startsWith('Try more even') ||
       reason.startsWith('Weak video');
     const usable = (!reason || advisory) && captured.rgb?.filter(Boolean).length >= 2;
-    scan.push(at, usable ? captured.rgb : null, usable ? captured.face : null);
+    const canPublish = blinkCheck.observe(at, usable ? eyeOpenness(points) : null);
+    scan.push(at, usable ? captured.rgb : null, usable ? captured.face : null, {canPublish});
     confidenceDisplay.update(scan.confidence, scan.lastEvaluation);
     showBars();
     if (reason) updateHint(reason,true);
     else if (lowResolution) updateHint('Low webcam resolution. Use a higher resolution camera if available.',true);
+    else if (!canPublish) updateHint('Blink once while facing the camera, then hold still.');
     else if (scan.provisional) updateHint('Early reading. Keep still in even light while we check it.',true);
     else if (confidenceDisplay.weak) updateHint('Signal is weaker. Face even light, clear your forehead and hold still.',true);
     else if (scan.display === null && scan.progress() >= 91) updateHint('Still looking for a steady signal. Keep still in even light.');
@@ -294,18 +308,23 @@ action.addEventListener('click', () => {
   if (phase === 'off') openCamera();
   else if (phase === 'ready' || phase === 'done') {
     scan = new Scan();
+    blinkCheck = new BlinkCheck();
     confidenceDisplay = new ConfidenceDisplay();
     setPhase('measuring');
     showBars();
-    updateHint('Hold still while we measure.');
+    updateHint('Blink once while facing the camera, then hold still.');
   } else if (phase === 'measuring') {
     setPhase('done');
-    if (scan.display === null || scan.provisional) updateHint('Try another scan in steady, even light.');
+    if (scan.display === null && !blinkCheck.seen) updateHint('Start another scan and blink once while facing the camera.');
+    else if (scan.display === null || scan.provisional) updateHint('Try another scan in steady, even light.');
     else updateHint('Scan complete.');
   }
 });
 closeCamera.addEventListener('click', () => stopCamera());
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden && phase === 'measuring') scan.interrupt();
+  if (document.hidden && phase === 'measuring') {
+    scan.interrupt();
+    blinkCheck = new BlinkCheck();
+  }
 });
 window.addEventListener('pagehide', () => stopCamera());

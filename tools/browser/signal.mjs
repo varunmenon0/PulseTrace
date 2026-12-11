@@ -135,6 +135,44 @@ const LARGE_CHANGE_BPM = 8;
 const AGREEMENT_BPM = 5;
 const LARGE_CHANGE_CONFIRM_SECONDS = 3.5;
 
+/** Require a brief open–closed–open change in both eyes before publishing. */
+export class BlinkCheck {
+  constructor() {
+    this.lastFace = -Infinity;
+    this.open = null;
+    this.closedAt = null;
+    this.seen = false;
+  }
+
+  observe(at, eyes) {
+    if (at-this.lastFace > .5) {
+      this.open = this.closedAt = null;
+      this.seen = false;
+    }
+    if (!eyes?.every(Number.isFinite)) return this.seen;
+    this.lastFace = at;
+    if (this.seen) return true;
+
+    if (this.closedAt !== null && at-this.closedAt > .8) this.open = this.closedAt = null;
+    if (!this.open) {
+      if (eyes.every(value => value >= .14)) this.open = eyes;
+      return false;
+    }
+    const reopened = eyes.every((value,i) => value >= .82*this.open[i]);
+    if (this.closedAt !== null) {
+      if (reopened) {
+        this.seen = at-this.closedAt >= .03;
+        this.closedAt = null;
+      }
+    } else if (eyes.every((value,i) => value <= .68*this.open[i])) {
+      this.closedAt = at;
+    } else if (reopened) {
+      this.open = eyes.map((value,i) => Math.max(value,this.open[i]));
+    }
+    return this.seen;
+  }
+}
+
 export function progressAt(seconds) {
   for (let i=1; i<PROGRESS_STAGES.length; i++) {
     const [end,target] = PROGRESS_STAGES[i];
@@ -196,7 +234,7 @@ export class Scan {
     this.confidence = null;
   }
 
-  push(at, rgb, face = null) {
+  push(at, rgb, face = null, { canPublish = true } = {}) {
     if (!rgb) {
       this.confidence = null;
       if (this.samples.length && at-this.samples.at(-1).at > MAX_GAP) this.interrupt();
@@ -210,11 +248,11 @@ export class Scan {
     if (at-this.lastEvaluation < (early ? .23 : .48)) return;
     this.lastEvaluation = at;
     const tail = early ? this.samples.filter(s => at-s.at <= 6.25) : this.samples;
-    const ready = elapsed >= FIRST_READING_SECONDS;
+    const ready = canPublish && elapsed >= FIRST_READING_SECONDS;
     const firstReading = ready && this.display === null;
     const reading = estimate(tail, early, {allowPreliminary:firstReading});
     const candidate = reading?.preliminary ? null : reading;
-    this.confidence = reading?.confidence ?? null;
+    this.confidence = canPublish ? reading?.confidence ?? null : null;
     const largeChange = this.display !== null && !this.provisional && candidate &&
       Math.abs(candidate.bpm-this.display) >= LARGE_CHANGE_BPM;
     if (!largeChange) this.pendingChange = null;

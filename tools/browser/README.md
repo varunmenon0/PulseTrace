@@ -8,7 +8,9 @@ python3 scripts/serve_browser.py
 
 Open http://127.0.0.1:8765 and choose **Enable camera**. Allow browser access, center your face and select **Start recording**. The scan uses camera frames in memory and resets between recordings. The server serves files on the local machine. It does not receive camera frames. The first launch may download the pinned MediaPipe assets. Subsequent launches reuse them.
 
-Around six seconds the app can show a whole-number estimate if it detects a usable rhythm. The app labels a preliminary estimate as early and keeps checking the signal. Early confirmation uses regional or green-channel evidence and two consistent analysis checks. The progress bar varies its pace and disappears as soon as a reading is available. If the first check finds no usable rhythm, it shows “Checking signal.” Once a value is available, the number stays visible through weak signal until a fresh estimate arrives or the user starts a new scan.
+Blink once after starting, then hold still. The browser checks for a brief close and reopen of both eyes before showing a BPM. This helps reject photos and frozen frames, including a still image with changing illumination. Recorded video containing a blink can pass the check.
+
+Around six seconds the app can show a whole-number estimate if it detects a blink and a usable rhythm. The app labels a preliminary estimate as early and keeps checking the signal. Early confirmation uses regional or green-channel evidence and two consistent analysis checks. The progress bar varies its pace and disappears as soon as a reading is available. If the first check finds no usable rhythm, it shows “Checking signal.” Once a value is available, the number stays visible through weak signal until a fresh estimate arrives or the user starts a new scan.
 
 After the first confirmed reading, the app keeps displaying that BPM if a candidate differs by 8 BPM or more. It accepts the change after at least 3.5 seconds of consistent candidates and starts the rolling median at the new rate. Smaller updates continue through the rolling median of up to three confirmed readings.
 
