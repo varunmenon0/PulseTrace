@@ -63,7 +63,7 @@ def browser_files(model):
     return public_files
 
 
-def export_static(model, destination):
+def export_static(model, destination, include_vercel_config=True):
     destination.mkdir(parents=True, exist_ok=True)
     if any(destination.iterdir()):
         raise ValueError("Choose an empty directory for the browser export.")
@@ -73,6 +73,8 @@ def export_static(model, destination):
         shutil.copyfile(source, target)
     shutil.copyfile(ROOT / "LICENSE", destination / "LICENSE.txt")
     shutil.copyfile(ROOT / "licenses/MediaPipe-Apache-2.0.txt", destination / "vendor/LICENSE.txt")
+    if not include_vercel_config:
+        return
     config = {
         "framework": None,
         "headers": [{
@@ -109,10 +111,11 @@ if __name__ == "__main__":
     parser.add_argument("--port", type=int, default=8765)
     parser.add_argument("--runtime-archive", type=Path, help="Use a local copy of the pinned runtime archive")
     parser.add_argument("--export-static", type=Path, help="Export the browser app to an empty directory for Vercel")
+    parser.add_argument("--assets-only", action="store_true", help="Omit Vercel config from the static output")
     args = parser.parse_args()
     model = prepare(args.runtime_archive)
     if args.export_static is not None:
-        export_static(model, args.export_static)
+        export_static(model, args.export_static, include_vercel_config=not args.assets_only)
         print(f"PulseTrace browser export at {args.export_static.resolve()}")
     else:
         with ThreadingHTTPServer(("127.0.0.1", args.port), handler(model)) as server:

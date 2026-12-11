@@ -18,7 +18,9 @@ Run the browser signal tests with `node --test tools/browser/signal.test.mjs`. T
 
 ## Vercel deployment
 
-Export the browser app to an empty directory and deploy that directory with the Vercel CLI:
+Connect the repository to Vercel and track `codex/browser-preview` as the production branch. The repository's Vercel configuration builds a static `public` directory from the browser app and the pinned MediaPipe assets.
+
+For a manual CLI deployment, export to an empty directory and deploy the export:
 
 ```sh
 python3 scripts/serve_browser.py --export-static /tmp/pulsetrace-web
