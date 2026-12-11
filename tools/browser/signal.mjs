@@ -92,7 +92,7 @@ function greenWave(rgb) {
   return rgb.map(color => color[1]/Math.max(1,average)-1);
 }
 
-export function estimate(samples, early) {
+export function estimate(samples, early, { allowPreliminary = false } = {}) {
   if (samples.length < 20 || samples.at(-1).at-samples[0].at < (early ? EARLY_SECONDS : 9.75)) return null;
   const channels = resample(samples);
   const candidates = channels.slice(0,3).map(rgb => rgb.every(Boolean) ? spectrum(pos(rgb)) : null);
@@ -117,16 +117,20 @@ export function estimate(samples, early) {
       return {bpm:whole.bpm,confidence:Math.round(100*whole.score)};
     }
   }
-  if (regional.length < 2) return null;
+  if (regional.length < 2) {
+    if (!allowPreliminary || !strong(whole,.27,.93) || greenConflicts(whole)) return null;
+    const votes = backedBy(whole,10);
+    if (eligible.length >= 2 && votes.length === 0) return null;
+    return {bpm:whole.bpm,confidence:Math.round(100*whole.score),preliminary:true};
+  }
   const bpm = med(regional.map(c => c.bpm));
   if (greenConflicts({bpm}) && regional.length < 3) return null;
   const quality = mean(regional.map(c => c.score)) * (regional.length/3)**.5;
   return { bpm, confidence: Math.round(100*quality) };
 }
 
-const PROGRESS_STAGES = [[0,0],[.95,66],[1.75,73],[2.75,85],[3.65,89],[5.30,99]];
-const PAUSE_SECONDS = .7;
-const PAUSE_START = PROGRESS_STAGES.at(-1)[0];
+const PROGRESS_STAGES = [[0,0],[.95,66],[1.75,73],[2.75,85],[3.65,89],[5.65,99]];
+const FIRST_READING_SECONDS = 5.75;
 
 export function progressAt(seconds) {
   for (let i=1; i<PROGRESS_STAGES.length; i++) {
@@ -143,22 +147,47 @@ export function displayConfidence(quality) {
   return quality === null ? null : Math.min(100,Math.round(100*quality/75));
 }
 
+/** A display-only meter that preserves its last usable reference during signal loss. */
+export class ConfidenceDisplay {
+  constructor() {
+    this.value = null;
+    this.lastEvaluation = -Infinity;
+    this.missing = false;
+    this.weak = false;
+  }
+
+  update(quality, evaluation) {
+    const target = displayConfidence(quality);
+    if (target === null) {
+      if (this.value !== null && !this.missing) this.value = Math.max(1,this.value-6);
+      this.missing = true;
+      this.weak = this.value !== null;
+      return;
+    }
+    if (this.lastEvaluation === evaluation && !this.missing) return;
+    this.lastEvaluation = evaluation;
+    this.missing = false;
+    const previous = this.value;
+    this.weak = target < 55 || (previous !== null && target < previous-4);
+    this.value = Math.max(1,target,previous === null ? 0 : previous-6);
+  }
+}
+
 export class Scan {
   constructor() {
     this.samples = [];
     this.previous = null;
     this.fresh = [];
     this.display = null;
+    this.provisional = false;
     this.confidence = null;
     this.lastEvaluation = -Infinity;
     this.lastAccepted = -Infinity;
-    this.plateauSince = null;
   }
 
   interrupt() {
     this.samples = [];
     this.previous = null;
-    this.plateauSince = null;
     this.confidence = null;
   }
 
@@ -172,21 +201,26 @@ export class Scan {
     this.samples.push({at,rgb,face});
     while (at-this.samples[0].at > 12) this.samples.shift();
     const elapsed = at-this.samples[0].at;
-    if (elapsed >= PAUSE_START && this.plateauSince === null) this.plateauSince = at;
     const early = elapsed < 9.75;
     if (at-this.lastEvaluation < (early ? .23 : .48)) return;
     this.lastEvaluation = at;
     const tail = early ? this.samples.filter(s => at-s.at <= 6.25) : this.samples;
-    const candidate = estimate(tail, early);
-    this.confidence = candidate?.confidence ?? null;
-    if (this.plateauSince !== null && at-this.plateauSince >= PAUSE_SECONDS &&
-        candidate && this.previous && this.previous.early === early &&
+    const ready = elapsed >= FIRST_READING_SECONDS;
+    const firstReading = ready && this.display === null;
+    const reading = estimate(tail, early, {allowPreliminary:firstReading});
+    const candidate = reading?.preliminary ? null : reading;
+    this.confidence = reading?.confidence ?? null;
+    if (ready && candidate && this.previous && this.previous.early === early &&
         Math.abs(candidate.bpm-this.previous.bpm)<=5 &&
         at-this.lastAccepted >= 1.8) {
       this.fresh = this.fresh.filter(value => at-value.at<=6).slice(-2);
       this.fresh.push({at,bpm:candidate.bpm});
       this.display = Math.round(med(this.fresh.map(value => value.bpm)));
       this.lastAccepted = at;
+      this.provisional = false;
+    } else if (firstReading && reading) {
+      this.display = Math.round(reading.bpm);
+      this.provisional = true;
     }
     this.previous = candidate && { ...candidate, early };
   }
@@ -195,5 +229,10 @@ export class Scan {
     if (this.display !== null) return 100;
     if (this.samples.length === 0) return 0;
     return progressAt(this.samples.at(-1).at-this.samples[0].at);
+  }
+
+  get checkingSignal() {
+    return this.display === null && this.samples.length > 0 &&
+      this.lastEvaluation-this.samples[0].at >= FIRST_READING_SECONDS;
   }
 }

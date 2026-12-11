@@ -61,7 +61,7 @@ button:focus-visible, a:focus-visible { outline: 3px solid var(--rose); outline-
 .bar { height: 8px; border-radius: 12px; background: #f2edf0; overflow: hidden; margin-top: 8px; }
 .bar > span { display: block; width: 0%; height: 100%; border-radius: inherit; background: var(--rose); transition: width 160ms ease-out; }
 .quality-row { margin-top: 20px; }
-.confidence > span { background: var(--meter-color, var(--rose)); }
+.confidence > span { background: #696570; }
 @media (max-width: 760px) {
   .dashboard { grid-template-columns: minmax(0, 1fr); }
   main { padding-top: 30px; }

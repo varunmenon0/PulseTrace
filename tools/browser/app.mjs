@@ -1,4 +1,4 @@
-import { Scan, displayConfidence } from './signal.mjs';
+import { Scan, ConfidenceDisplay } from './signal.mjs';
 
 const byId = id => document.getElementById(id);
 const video = byId('video'), canvas = byId('mesh'), viewport = byId('viewport');
@@ -15,6 +15,7 @@ const regions = [
 ];
 let detector, lines, oval, stream, phase = 'off', scan, frameId, useVideoCallback;
 let lastTick, lastVideoTime, previousFace, lastHint, session = 0;
+let confidenceDisplay = new ConfidenceDisplay();
 
 function updateHint(message, warn = false) {
   if (message !== lastHint) feedback.textContent = message;
@@ -34,19 +35,22 @@ function setPhase(next) {
 }
 
 function showBars() {
-  const progress = scan?.progress() ?? 0, confidence = displayConfidence(scan?.confidence ?? null);
+  const progress = scan?.progress() ?? 0, confidence = confidenceDisplay.value;
   const readout = byId('bpm');
   const value = String(scan?.display ?? '—');
   if (readout.value !== value) readout.value = value;
-  byId('progress-number').textContent = `${progress}%`;
-  byId('progress').setAttribute('aria-valuenow', progress);
-  byId('progress').firstElementChild.style.width = `${progress}%`;
+  byId('reading-title').textContent = scan?.provisional ? 'Early heart rate estimate' : 'Estimated heart rate';
+  const progressBar = byId('progress');
+  byId('progress-number').textContent = scan?.checkingSignal ? 'Checking signal' : `${progress}%`;
+  if (scan?.checkingSignal) progressBar.removeAttribute('aria-valuenow');
+  else progressBar.setAttribute('aria-valuenow', progress);
+  progressBar.firstElementChild.style.width = `${progress}%`;
   byId('confidence-number').textContent = confidence === null ? '—' : `${confidence}%`;
   const meter = byId('confidence');
   meter.setAttribute('aria-valuenow',confidence ?? 0);
-  meter.setAttribute('aria-valuetext',confidence === null ? 'Unavailable' : `${confidence}% signal clarity`);
+  meter.setAttribute('aria-valuetext',confidence === null ? 'Unavailable' :
+    `${confidence}% recent signal clarity${confidenceDisplay.weak ? ', signal is weaker now' : ''}`);
   meter.firstElementChild.style.width = `${confidence ?? 0}%`;
-  meter.style.setProperty('--meter-color', confidence >= 68 ? '#28785b' : confidence >= 47 ? '#a66a23' : '#cf2458');
 }
 
 async function loadTracker() {
@@ -106,6 +110,7 @@ async function openCamera() {
     await video.play();
     if (id !== session) return;
     scan = null;
+    confidenceDisplay = new ConfidenceDisplay();
     showBars();
     video.hidden = canvas.hidden = false;
     byId('empty-camera').hidden = true;
@@ -256,11 +261,13 @@ function tick(id, now, metadata) {
       reason.startsWith('Weak video');
     const usable = (!reason || advisory) && captured.rgb?.filter(Boolean).length >= 2;
     scan.push(at, usable ? captured.rgb : null, usable ? captured.face : null);
+    confidenceDisplay.update(scan.confidence, scan.lastEvaluation);
     showBars();
     if (reason) updateHint(reason,true);
     else if (lowResolution) updateHint('Low webcam resolution. Use a higher resolution camera if available.',true);
+    else if (scan.provisional) updateHint('Early reading. Keep still in even light while we check it.',true);
+    else if (confidenceDisplay.weak) updateHint('Signal is weaker. Face even light, clear your forehead and hold still.',true);
     else if (scan.display === null && scan.progress() >= 91) updateHint('Still looking for a steady signal. Keep still in even light.');
-    else if (scan.display !== null && scan.confidence === null) updateHint('Try even lighting and keep still.',true);
     else updateHint(scan.display === null ? 'Hold still while we measure.' : 'Keep still in even light.');
   } else if (phase === 'ready') {
     updateHint(reason || 'Face centered. Start recording when ready.',Boolean(reason));
@@ -271,12 +278,14 @@ action.addEventListener('click', () => {
   if (phase === 'off') openCamera();
   else if (phase === 'ready' || phase === 'done') {
     scan = new Scan();
+    confidenceDisplay = new ConfidenceDisplay();
     setPhase('measuring');
     showBars();
     updateHint('Hold still while we measure.');
   } else if (phase === 'measuring') {
     setPhase('done');
-    updateHint(scan.display === null ? 'Try another scan in steady, even light.' : 'Scan complete.');
+    if (scan.display === null || scan.provisional) updateHint('Try another scan in steady, even light.');
+    else updateHint('Scan complete.');
   }
 });
 closeCamera.addEventListener('click', () => stopCamera());
