@@ -147,14 +147,28 @@ function drawFace(points) {
   mesh.setTransform(dpr,0,0,dpr,0,0);
   mesh.clearRect(0,0,w,h);
   if (!points) return;
-  const scale = Math.max(w/video.videoWidth,h/video.videoHeight);
+  const scale = Math.min(w/video.videoWidth,h/video.videoHeight);
   const vw = video.videoWidth*scale, vh = video.videoHeight*scale;
   const x = (w-vw)/2, y = (h-vh)/2;
+  // Extend the visible mesh toward the hairline along the face's own up axis.
+  const crown = points[10], chin = points[152];
+  const faceX = (crown.x-chin.x)*vw, faceY = (crown.y-chin.y)*vh;
+  const lengthSquared = faceX*faceX+faceY*faceY;
+  const overlay = points.map(point => {
+    const px = point.x*vw, py = point.y*vh;
+    const alongFace = ((point.x-chin.x)*vw*faceX+(point.y-chin.y)*vh*faceY)/(lengthSquared || 1);
+    const upper = Math.max(0,Math.min(1,(alongFace-.70)/.30));
+    const stretch = .11*upper*upper*(3-2*upper);
+    return {
+      x: x+Math.max(0,Math.min(vw,px+faceX*stretch)),
+      y: y+Math.max(0,Math.min(vh,py+faceY*stretch)),
+    };
+  });
   mesh.beginPath();
   for (const {start,end} of lines) {
-    const a = points[start], b = points[end];
-    mesh.moveTo(x+a.x*vw,y+a.y*vh);
-    mesh.lineTo(x+b.x*vw,y+b.y*vh);
+    const a = overlay[start], b = overlay[end];
+    mesh.moveTo(a.x,a.y);
+    mesh.lineTo(b.x,b.y);
   }
   mesh.strokeStyle = phase === 'measuring' ? '#ff6899a0' : '#ff9abb7a';
   mesh.lineWidth = phase === 'measuring' ? .65 : .5;
