@@ -45,7 +45,7 @@ function showBars() {
   byId('scan-progress').hidden = progress === 100;
   const progressBar = byId('progress');
   const checking = scan?.checkingSignal;
-  byId('progress-number').textContent = checking ? (blinkCheck?.seen ? 'Checking signal' : 'Waiting for blink') : `${progress}%`;
+  byId('progress-number').textContent = checking ? (blinkCheck?.seen ? 'Checking signal' : 'No heartbeat detected') : `${progress}%`;
   if (scan?.checkingSignal) progressBar.removeAttribute('aria-valuenow');
   else progressBar.setAttribute('aria-valuenow', progress);
   progressBar.firstElementChild.style.width = `${progress}%`;
@@ -294,7 +294,6 @@ function tick(id, now, metadata) {
     showBars();
     if (reason) updateHint(reason,true);
     else if (lowResolution) updateHint('Low webcam resolution. Use a higher resolution camera if available.',true);
-    else if (!canPublish) updateHint('Blink once while facing the camera, then hold still.');
     else if (scan.provisional) updateHint('Early reading. Keep still in even light while we check it.',true);
     else if (confidenceDisplay.weak) updateHint('Signal is weaker. Face even light, clear your forehead and hold still.',true);
     else if (scan.display === null && scan.progress() >= 91) updateHint('Still looking for a steady signal. Keep still in even light.');
@@ -312,11 +311,11 @@ action.addEventListener('click', () => {
     confidenceDisplay = new ConfidenceDisplay();
     setPhase('measuring');
     showBars();
-    updateHint('Blink once while facing the camera, then hold still.');
+    updateHint('Hold still while we measure.');
   } else if (phase === 'measuring') {
     setPhase('done');
-    if (scan.display === null && !blinkCheck.seen) updateHint('Start another scan and blink once while facing the camera.');
-    else if (scan.display === null || scan.provisional) updateHint('Try another scan in steady, even light.');
+    if (scan.display === null) updateHint('No heartbeat detected. Try another scan in steady, even light.');
+    else if (scan.provisional) updateHint('Try another scan in steady, even light.');
     else updateHint('Scan complete.');
   }
 });
