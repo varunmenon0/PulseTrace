@@ -47,12 +47,19 @@ test('a flat trace, conflicting regions and a camera interruption do not give an
   assert.equal(scan.display,null);
 });
 
-test('confirmed change in rate eventually replaces the previous display', () => {
+test('holds the confirmed rate through a brief jump and accepts a sustained change', () => {
   const scan = new Scan();
   for (let i=0; i<=230; i++) scan.push(i/30,colors(i/30,[60,60,60]));
   assert.ok(Math.abs(scan.display-60)<=3);
+  const held = scan.display, lastAccepted = scan.lastAccepted;
   scan.interrupt();
-  for (let i=260; i<=680; i++) scan.push(i/30,colors(i/30,[90,90,90]));
+  for (let i=260; i<=485; i++) scan.push(i/30,colors(i/30,[110,110,110]));
+  assert.ok(scan.pendingChange);
+  assert.equal(scan.display,held);
+  assert.equal(scan.lastAccepted,lastAccepted);
+  scan.interrupt();
+  assert.equal(scan.pendingChange,null);
+  for (let i=530; i<=950; i++) scan.push(i/30,colors(i/30,[90,90,90]));
   assert.ok(Math.abs(scan.display-90)<=3);
 });
 

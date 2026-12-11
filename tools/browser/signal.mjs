@@ -131,6 +131,9 @@ export function estimate(samples, early, { allowPreliminary = false } = {}) {
 
 const PROGRESS_STAGES = [[0,0],[.95,66],[1.75,73],[2.75,85],[3.65,89],[5.65,99]];
 const FIRST_READING_SECONDS = 5.75;
+const LARGE_CHANGE_BPM = 8;
+const AGREEMENT_BPM = 5;
+const LARGE_CHANGE_CONFIRM_SECONDS = 3.5;
 
 export function progressAt(seconds) {
   for (let i=1; i<PROGRESS_STAGES.length; i++) {
@@ -177,6 +180,7 @@ export class Scan {
   constructor() {
     this.samples = [];
     this.previous = null;
+    this.pendingChange = null;
     this.fresh = [];
     this.display = null;
     this.provisional = false;
@@ -188,6 +192,7 @@ export class Scan {
   interrupt() {
     this.samples = [];
     this.previous = null;
+    this.pendingChange = null;
     this.confidence = null;
   }
 
@@ -210,14 +215,25 @@ export class Scan {
     const reading = estimate(tail, early, {allowPreliminary:firstReading});
     const candidate = reading?.preliminary ? null : reading;
     this.confidence = reading?.confidence ?? null;
+    const largeChange = this.display !== null && !this.provisional && candidate &&
+      Math.abs(candidate.bpm-this.display) >= LARGE_CHANGE_BPM;
+    if (!largeChange) this.pendingChange = null;
+    else if (!this.pendingChange || this.pendingChange.early !== early ||
+        Math.abs(candidate.bpm-this.pendingChange.bpm) > AGREEMENT_BPM) {
+      this.pendingChange = {at,bpm:candidate.bpm,early};
+    }
+    // Adjacent checks overlap heavily. Require a large change to persist before
+    // replacing the confirmed reading and starting a median at the new rate.
     if (ready && candidate && this.previous && this.previous.early === early &&
-        Math.abs(candidate.bpm-this.previous.bpm)<=5 &&
+        Math.abs(candidate.bpm-this.previous.bpm) <= AGREEMENT_BPM &&
+        (!largeChange || at-this.pendingChange.at >= LARGE_CHANGE_CONFIRM_SECONDS) &&
         at-this.lastAccepted >= 1.8) {
-      this.fresh = this.fresh.filter(value => at-value.at<=6).slice(-2);
+      this.fresh = largeChange ? [] : this.fresh.filter(value => at-value.at<=6).slice(-2);
       this.fresh.push({at,bpm:candidate.bpm});
       this.display = Math.round(med(this.fresh.map(value => value.bpm)));
       this.lastAccepted = at;
       this.provisional = false;
+      this.pendingChange = null;
     } else if (firstReading && reading) {
       this.display = Math.round(reading.bpm);
       this.provisional = true;
